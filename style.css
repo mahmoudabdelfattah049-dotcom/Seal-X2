@@ -8,3 +8,19 @@ table{width:100%;border-collapse:collapse;min-width:620px;font-size:12px}th,td{p
 .subject-chip{display:inline-block;background:#eef6f5;color:#286b68;border-radius:7px;padding:3px 8px;margin:2px;font-size:12px;white-space:nowrap}
 .subject-assign{border:1px solid #e6ebf0;border-radius:12px;padding:12px;display:grid;gap:9px}.subject-assign>b{margin-bottom:3px}.subject-fee-row{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #edf0f4;padding-top:8px}.subject-fee-row label{display:flex;align-items:center;gap:7px}.subject-fee-row input[type=number]{width:100px;padding:7px;border:1px solid #dce3ea;border-radius:8px;font:inherit}.inline-check{display:inline-flex;align-items:center;gap:4px;margin:3px 8px 3px 0;white-space:nowrap;font-size:12px}.btn-small{padding:7px 12px;font-size:12px}.audit-panel{margin-top:18px}.audit-list{margin:0;padding:12px 30px;color:#945b24}.audit-list li{padding:5px 0}.audit-ok{padding:15px;color:#16745b;font-weight:700}.global-search input{min-width:120px}
 @media(max-width:760px){.global-search{order:4;max-width:none;flex-basis:100%;margin:8px 0 0}.topbar{flex-wrap:wrap}.top-user{margin-inline-start:auto}.subject-fee-row{align-items:flex-start;flex-direction:column}.inline-check{margin:5px 6px}}
+
+/* Final visibility, subject roster and administration fixes */
+[hidden]{display:none!important}
+.subject-roster-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 15px}
+.subject-roster-tab{border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:11px;padding:10px 16px;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.subject-roster-tab.active{background:var(--teal-light);border-color:#a9dcd4;color:var(--teal)}
+.subject-roster-tab small{display:block;font-size:9px;font-weight:600;margin-top:2px;opacity:.8}
+.subject-admin-actions{display:flex;gap:8px;align-items:center}
+.row-number{width:45px;text-align:center;color:#8995a5;font-weight:800;font-variant-numeric:tabular-nums}
+.group-state{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border-radius:30px;font-size:10px;font-weight:800}
+.group-state.yes{background:#e7f5ed;color:#238454}.group-state.no{background:#f1f2f5;color:#7b8493}
+.subject-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;color:var(--muted);font-size:11px}
+.subject-summary b{color:var(--ink);font-size:14px}
+.table-note{font-size:10px;color:var(--muted);margin:8px 2px}
+.auth-main .login-card .status{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:650px){.subject-roster-tab{flex:1;min-width:120px}.subject-admin-actions{flex-wrap:wrap}}
