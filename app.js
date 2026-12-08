@@ -120,7 +120,7 @@ async function copyReportText(text){
 function reportPlainText(r){
  const wrong=Array.isArray(r.wrong_questions)?r.wrong_questions:[];
  return [
-  "الاسم الرباعي: "+(r.student_name||"غير مسجل"),
+  "اسم المستخدم: "+(r.student_name||"غير مسجل"),
   "الامتحان: "+(r.exam_title||"—"),
   "الدرجة: "+r.score+" من "+r.max_score,
   "النسبة المئوية: "+(r.percentage??"—")+"%",
