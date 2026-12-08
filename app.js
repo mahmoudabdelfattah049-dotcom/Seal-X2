@@ -14,8 +14,8 @@ function setStatus(s,m,bad=false){const e=$(s);if(e){e.textContent=m;e.classList
 function setAuthMode(mode){
  authMode=mode;
  $$("[data-mode]").forEach(b=>b.classList.toggle("active",b.dataset.mode===mode));
- $("#displayNameWrap").hidden=mode!=="signup";
-  const fullNameInput=$("[name=\"displayName\"]");if(fullNameInput)fullNameInput.required=mode==="signup";
+ $("#authTabs").hidden=mode==="signup";
+ $("#authBackToLogin").hidden=mode!=="signup";
  $("#authTitle").textContent=mode==="signup"?"إنشاء حساب طالب":"تسجيل الدخول";
  $("#authDescription").textContent=mode==="signup"?"اختر اسم مستخدم وكلمة مرور. الحساب ينتظر موافقة المدرس.":"أدخل اسم المستخدم وكلمة المرور للمتابعة.";
  $("#authForm .auth-submit").textContent=mode==="signup"?"إنشاء الحساب":"تسجيل الدخول";
@@ -506,7 +506,7 @@ async function submitExam(event,timedOut=false){
  }
  examSubmitting=true;stopExamTimer();const form=$("#takeExamForm"),b=$('button[type="submit"]',form);b.disabled=true;setStatus("#takeExamStatus",expired?"انتهى الوقت. جارٍ حفظ إجاباتك...":"جارٍ مقارنة الإجابات وحفظ النتيجة...");
  let {data,error}=await db.rpc("submit_exam_attempt",{p_exam_id:activeExam.id,p_answers:answers});
- if(error&&String(error.message||"").includes("استكمال اسمك الرباعي")){const entered=window.prompt("لإرسال التقرير الخاص بالمدرس، اكتب اسمك الرباعي كاملًا:");if(entered){const saved=await db.rpc("set_my_full_name",{p_full_name:entered.trim()});if(!saved.error){profile.full_name=entered.trim();({data,error}=await db.rpc("submit_exam_attempt",{p_exam_id:activeExam.id,p_answers:answers}));}else error=saved.error;}}
+ if(error&&String(error.message||"").includes("استكمال اسمك الرباعي")){console.error("Unexpected legacy full-name validation:",error.message);}
  if(error){console.error(error);examSubmitting=false;b.disabled=false;setStatus("#takeExamStatus",error.message?.includes("Retakes")?"هذه المحاولة غير متاحة لأن الامتحان يسمح بمحاولة واحدة فقط.":"تعذر تسليم الامتحان. حاول الضغط على زر التسليم مرة أخرى.",true);if(activeExamDeadline&&activeExamDeadline>Date.now())examTimerInterval=setInterval(renderExamTimer,250);else{activeExamExpired=true;setTimeout(()=>submitExam(null,true),0)}return}
  const result=Array.isArray(data)?data[0]:data,essayResults=Array.isArray(result?.essay_feedback)?result.essay_feedback:[],accurateCount=essayResults.filter(x=>x.accurate).length;
  const msg=(result?.score==null?"تم تسليم الامتحان وحفظ المحاولة.":result.max_score===0?"تم التسليم؛ لا توجد درجة رقمية للأسئلة المقالية.":"تم التصحيح: "+result.score+" من "+result.max_score+".")+(essayResults.length?" · المقالي المطابق: "+accurateCount+" من "+essayResults.length:"");
@@ -518,17 +518,18 @@ async function submitAuth(event){
  const username=String(v.get("username")||"").trim().toLowerCase(),password=String(v.get("password")||"");
  b.disabled=true;setStatus("#authStatus",authMode==="signup"?"جارٍ إنشاء الحساب...":"جارٍ تسجيل الدخول...");
  try{
-  if(!/^[a-z0-9_]{3,24}$/.test(username))throw new Error("اسم المستخدم يجب أن يكون من 3 إلى 24 حرفًا إنجليزيًا أو رقمًا أو _.");
+  if(!username||Array.from(username).length>64||/[\\u0000-\\u001f\\u007f]/.test(username))throw new Error("اكتب اسم مستخدم من 1 إلى 64 حرفًا.");
   if(authMode==="signup"){
-   const name=String(v.get("displayName")||"").trim();if(name.split(/\s+/).length<4)throw new Error("اكتب أربعة أسماء كاملة على الأقل لإنشاء الحساب.");
-   if(["admin","administrator","owner","root","support"].includes(username))throw new Error("اسم المستخدم محجوز.");
-   const internalEmail=username+"@accounts.sealx2.invalid";
-   const {data,error}=await db.auth.signUp({email:internalEmail,password,options:{data:{display_name:name,full_name:name,username}}});
+   const normalizedUsername=username.toLocaleLowerCase("en-US");
+   const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(normalizedUsername));
+   const emailLocal="u"+Array.from(new Uint8Array(digest)).slice(0,31).map(byte=>byte.toString(16).padStart(2,"0")).join("");
+   const internalEmail=emailLocal+"@accounts.sealx2.invalid";
+   const {data,error}=await db.auth.signUp({email:internalEmail,password,options:{data:{username}}});
    if(error)throw error;
    if(!data.session)throw new Error("تعذر بدء الجلسة. تأكد من إيقاف تأكيد البريد الإلكتروني في إعدادات Supabase ثم أعد المحاولة.");
    const {error:sessionError}=await db.auth.setSession({access_token:data.session.access_token,refresh_token:data.session.refresh_token});
    if(sessionError)throw sessionError;
-   $("#authDialog").close();await refreshSession();const nameSave=await db.rpc("set_my_full_name",{p_full_name:name});if(nameSave.error)console.error("Full name save:",nameSave.error);await loadProfile();updateAuthUI();toast("تم إنشاء الحساب. ينتظر الآن موافقة المدرس.");
+   $("#authDialog").close();await refreshSession();await loadProfile();updateAuthUI();toast("تم إنشاء الحساب. ينتظر الآن موافقة المدرس.");
   }else{
    const {data,error}=await db.functions.invoke("username-login",{body:{username,password}});
    if(error)throw new Error(data?.error||"اسم المستخدم أو كلمة المرور غير صحيحة.");
@@ -627,7 +628,8 @@ function bindEvents(){
  $("#authClose").addEventListener("click",()=>$("#authDialog").close());
  $("#examClose").addEventListener("click",()=>toast("الوقت يستمر أثناء الامتحان؛ سلّم إجاباتك أولاً."));
   $("#examDialog").addEventListener("cancel",e=>{e.preventDefault();toast("لا يمكن إغلاق الامتحان قبل التسليم؛ عدّاد الوقت مستمر.");});
- $$("[data-mode]").forEach(b=>b.addEventListener("click",()=>setAuthMode(b.dataset.mode)));
+ $("[data-mode]").forEach(b=>b.addEventListener("click",()=>setAuthMode(b.dataset.mode)));
+ $("#authBackToLogin").addEventListener("click",()=>setAuthMode("login"));
  $("#authForm").addEventListener("submit",submitAuth);$("#logoutBtn").addEventListener("click",logout);
  $("#examForm").addEventListener("submit",saveExam);$("#announcementForm").addEventListener("submit",submitAnnouncement);
  $("#resourceForm").addEventListener("submit",submitResource);$("#pdfUploadForm").addEventListener("submit",submitPdfUpload);$("#takeExamForm").addEventListener("submit",submitExam);
