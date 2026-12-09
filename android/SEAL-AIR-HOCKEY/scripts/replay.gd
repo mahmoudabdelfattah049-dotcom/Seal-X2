@@ -15,6 +15,7 @@ var playing := true
 var board_rect := Rect2()
 var visual_theme := "Royal Gold"
 var puck_skin := "Pearl"
+var paddle_skin := "Classic"
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -107,4 +108,11 @@ func _draw() -> void:
 func _draw_paddle(position: Vector2, color: Color) -> void:
 	draw_circle(position, 27, color.darkened(0.35))
 	draw_circle(position, 22, color)
-	draw_circle(position, 8, CREAM)
+	if paddle_skin == "Double Ring":
+		draw_arc(position, 19, 0, TAU, 48, _accent_color(), 2)
+		draw_arc(position, 13, 0, TAU, 48, CREAM, 1)
+	elif paddle_skin == "Royal":
+		draw_circle(position, 13, _accent_color())
+		draw_circle(position, 7, CREAM)
+	else:
+		draw_circle(position, 8, CREAM)
