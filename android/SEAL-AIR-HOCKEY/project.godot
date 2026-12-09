@@ -7,6 +7,9 @@ run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/description="Luxury black-and-gold air hockey game"
 
+[autoload]
+NetworkManager="*res://scripts/network_manager.gd"
+
 [display]
 window/size/viewport_width=720
 window/size/viewport_height=1280
