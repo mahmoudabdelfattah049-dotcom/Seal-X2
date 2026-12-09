@@ -166,12 +166,32 @@ func _play_goal_sound() -> void:
 	if haptics_enabled:
 		Input.vibrate_handheld(75)
 
+func _style_action_button(button: Button) -> void:
+	button.add_theme_font_size_override("font_size", 15)
+	button.add_theme_color_override("font_color", CREAM)
+	button.add_theme_color_override("font_hover_color", CREAM)
+	button.add_theme_color_override("font_pressed_color", Color("#111111"))
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color("#17191B")
+	normal.border_color = GOLD
+	normal.set_border_width_all(1)
+	normal.set_corner_radius_all(10)
+	normal.content_margin_left = 12
+	normal.content_margin_right = 12
+	button.add_theme_stylebox_override("normal", normal)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color("#29251D")
+	button.add_theme_stylebox_override("hover", hover)
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = GOLD
+	button.add_theme_stylebox_override("pressed", pressed)
+
 func _setup_action_buttons() -> void:
 	var menu := Button.new()
 	menu.text = "‹  MENU"
 	menu.position = Vector2(16, 14)
 	menu.custom_minimum_size = Vector2(112, 48)
-	menu.add_theme_font_size_override("font_size", 15)
+	_style_action_button(menu)
 	menu.pressed.connect(func(): back_requested.emit())
 	add_child(menu)
 	pause_button = Button.new()
@@ -182,7 +202,7 @@ func _setup_action_buttons() -> void:
 	pause_button.offset_right = -16
 	pause_button.offset_top = 14
 	pause_button.offset_bottom = 62
-	pause_button.add_theme_font_size_override("font_size", 15)
+	_style_action_button(pause_button)
 	pause_button.pressed.connect(toggle_pause)
 	pause_button.disabled = opponent == "Network" and not NetworkManager.is_host
 	add_child(pause_button)
