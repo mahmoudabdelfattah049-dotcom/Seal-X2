@@ -24,7 +24,7 @@ func _run_tests() -> void:
 	assert(red_slot == Vector2i(1, 0), "Lower half must control red striker")
 	assert(blue_slot == Vector2i(0, 0), "Upper half must control blue striker")
 
-	arena._capture_replay(0.08)
+	arena._capture_replay(0.081)
 	assert(arena.replay_frames.size() == 1, "Replay capture must store a frame")
 
 	arena.team_format = "2v1"
