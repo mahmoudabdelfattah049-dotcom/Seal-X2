@@ -1,0 +1,37 @@
+name: SEAL AIR HOCKEY Godot validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/SEAL-AIR-HOCKEY/**"
+      - ".github/workflows/seal-air-hockey-checks.yml"
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Godot
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.3.0
+          use-dotnet: false
+          include-templates: true
+
+      - name: Import project and parse scripts
+        working-directory: android/SEAL-AIR-HOCKEY
+        run: godot --headless --editor --path . --quit
+
+      - name: Verify expected game files
+        run: |
+          test -s android/SEAL-AIR-HOCKEY/project.godot
+          test -s android/SEAL-AIR-HOCKEY/Main.tscn
+          test -s android/SEAL-AIR-HOCKEY/scripts/main.gd
+          test -s android/SEAL-AIR-HOCKEY/scripts/arena.gd
+          test -s android/SEAL-AIR-HOCKEY/scripts/network_manager.gd
+          test -s android/SEAL-AIR-HOCKEY/scripts/replay.gd
+          test -s android/SEAL-AIR-HOCKEY/export_presets.cfg
