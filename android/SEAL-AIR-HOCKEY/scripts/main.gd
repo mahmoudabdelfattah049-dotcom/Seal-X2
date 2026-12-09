@@ -144,7 +144,7 @@ func show_home() -> void:
 func show_modes() -> void:
 	var c := _layout("CHOOSE YOUR GAME")
 	for mode in ["Classic Match", "Arena Mode", "Two Players", "Team Battle"]:
-		_button(mode, c, func(): _choose_mode(mode))
+		_button(mode, c, _choose_mode.bind(mode))
 	_button("BACK", c, show_home)
 
 func _choose_mode(mode: String) -> void:
