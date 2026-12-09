@@ -419,7 +419,10 @@ func _on_network_match_start() -> void:
 	if not NetworkManager.is_host:
 		start_network_match(false)
 
-func start_network_match(_broadcast_start: bool) -> void:
+func start_network_match(broadcast_start: bool) -> void:
+	if broadcast_start:
+		NetworkManager.send_room_config(_current_network_config())
+		NetworkManager.start_remote_match()
 	network_lobby_visible = false
 	opponent = "Network"
 	var arena = Arena.new()
