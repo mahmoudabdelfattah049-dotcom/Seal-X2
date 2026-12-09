@@ -282,6 +282,8 @@ func show_result(winner: String, red: int, blue: int) -> void:
 func show_replay() -> void:
 	var viewer = ReplayViewer.new()
 	viewer.frames = last_replay
+	viewer.visual_theme = visual_theme
+	viewer.puck_skin = puck_skin
 	viewer.back_requested.connect(_show_last_result)
 	_clear()
 	add_child(viewer)
