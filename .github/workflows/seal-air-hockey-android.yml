@@ -11,6 +11,7 @@ permissions:
 jobs:
   build-android:
     runs-on: ubuntu-22.04
+    timeout-minutes: 10
     defaults:
       run:
         shell: bash
