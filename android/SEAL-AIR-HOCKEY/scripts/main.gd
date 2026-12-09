@@ -14,6 +14,7 @@ var sound_enabled := true
 var haptics_enabled := true
 var visual_theme := "Royal Gold"
 var puck_skin := "Pearl"
+var control_sensitivity := 1.0
 var stats := {"matches": 0, "wins": 0, "losses": 0, "goals_for": 0, "goals_against": 0, "best_streak": 0, "streak": 0, "cups": 0}
 var tournament_round := 0
 var tournament_wins := 0
@@ -48,6 +49,7 @@ func _load_data() -> void:
 	haptics_enabled = cfg.get_value("settings", "haptics", true)
 	visual_theme = cfg.get_value("settings", "visual_theme", "Royal Gold")
 	puck_skin = cfg.get_value("settings", "puck_skin", "Pearl")
+	control_sensitivity = cfg.get_value("settings", "control_sensitivity", 1.0)
 	difficulty = cfg.get_value("settings", "difficulty", "Professional")
 	for key in stats.keys():
 		stats[key] = cfg.get_value("stats", key, stats[key])
@@ -58,6 +60,7 @@ func _save_data() -> void:
 	cfg.set_value("settings", "haptics", haptics_enabled)
 	cfg.set_value("settings", "visual_theme", visual_theme)
 	cfg.set_value("settings", "puck_skin", puck_skin)
+	cfg.set_value("settings", "control_sensitivity", control_sensitivity)
 	cfg.set_value("settings", "difficulty", difficulty)
 	for key in stats.keys():
 		cfg.set_value("stats", key, stats[key])
@@ -208,6 +211,7 @@ func start_match() -> void:
 	arena.haptics_enabled = haptics_enabled
 	arena.visual_theme = visual_theme
 	arena.puck_skin = puck_skin
+	arena.control_sensitivity = control_sensitivity
 	arena.back_requested.connect(_on_arena_back)
 	arena.match_finished.connect(_on_match_finished)
 	_clear()
@@ -497,6 +501,7 @@ func show_settings() -> void:
 	_button("HAPTICS: " + ("ON" if haptics_enabled else "OFF"), c, _toggle_haptics)
 	_button("TABLE FINISH: " + visual_theme.to_upper(), c, _cycle_visual_theme)
 	_button("PUCK SKIN: " + puck_skin.to_upper(), c, _cycle_puck_skin)
+	_button("CONTROL SENSITIVITY: " + _sensitivity_name(), c, _cycle_control_sensitivity)
 	_label("AI DEFAULT: " + difficulty.to_upper(), 13, muted, c)
 	_button("CHANGE AI LEVEL", c, _cycle_global_difficulty)
 	_label("Settings and match statistics are saved on this device.", 13, muted, c)
@@ -509,6 +514,20 @@ func _toggle_sound() -> void:
 
 func _toggle_haptics() -> void:
 	haptics_enabled = not haptics_enabled
+	_save_data()
+	show_settings()
+
+func _sensitivity_name() -> String:
+	if control_sensitivity < 0.9:
+		return "LOW"
+	if control_sensitivity > 1.1:
+		return "HIGH"
+	return "STANDARD"
+
+func _cycle_control_sensitivity() -> void:
+	var choices := [0.8, 1.0, 1.2]
+	var current := choices.find(control_sensitivity)
+	control_sensitivity = choices[(current + 1) % choices.size()]
 	_save_data()
 	show_settings()
 
