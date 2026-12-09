@@ -325,7 +325,7 @@ func show_network_setup() -> void:
 	ip_input = LineEdit.new()
 	ip_input.placeholder_text = "Host local IP, e.g. 192.168.43.1"
 	ip_input.text = "192.168.43.1"
-	ip_input.custom_minimum_size.y = 50
+	ip_input.custom_minimum_size = Vector2(0, 50)
 	c.add_child(ip_input)
 	_button("CREATE ROOM", c, _create_network_room, true)
 	_button("JOIN ROOM", c, _join_network_room)
@@ -401,6 +401,9 @@ func _host_start_network_match() -> void:
 
 func _on_network_status_changed(message: String) -> void:
 	network_status = message
+	if not network_lobby_visible and opponent == "Network" and (message.contains("host closed") or message.contains("Connection failed")):
+		_exit_network_room()
+		return
 	if network_lobby_visible:
 		show_network_lobby()
 
@@ -468,7 +471,7 @@ func show_stats() -> void:
 func show_help() -> void:
 	var c := _layout("HOW TO PLAY")
 	_label("Drag your striker to move it. Keep the puck away from your goal and send it into the opponent's goal.", 15, cream, c)
-	_label("CLEAN PLAY is pure air hockey. CHALLENGE PLAY adds arena barriers. In SAME PHONE mode, the lower half controls red and the upper half controls blue.", 14, muted, c)
+	_label("CLEAN PLAY is pure air hockey. CHALLENGE PLAY adds arena barriers, a second puck, and timed speed-surge events. In SAME PHONE mode, the lower half controls red and the upper half controls blue.", 14, muted, c)
 	_label("TEAM BATTLE supports two red strikers against one or two blue strikers on one device. Use separate fingers to control each striker.", 14, muted, c)
 	_label("First player to the selected goal target wins.", 14, cream, c)
 	_button("BACK", c, show_home)
