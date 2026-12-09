@@ -3,7 +3,13 @@ extends SceneTree
 const Arena = preload("res://scripts/arena.gd")
 
 func _initialize() -> void:
+	var watchdog := create_timer(60.0)
+	watchdog.timeout.connect(_on_watchdog_timeout)
 	call_deferred("_run_tests")
+
+func _on_watchdog_timeout() -> void:
+	push_error("SMOKE TEST TIMED OUT")
+	quit(1)
 
 func _check(condition: bool, message: String) -> bool:
 	if not condition:
@@ -19,7 +25,6 @@ func _run_tests() -> void:
 	arena.opponent = "Same Phone"
 	arena.team_format = "2v2"
 	root.add_child(arena)
-	await process_frame
 
 	if not _check(arena.red_paddles.size() == 2, "2v2 must create two red strikers"):
 		return
