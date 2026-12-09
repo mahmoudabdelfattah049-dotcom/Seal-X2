@@ -41,6 +41,11 @@ func _run_tests() -> void:
 		return
 	if not _check(blue_slot == Vector2i(0, 0), "Upper half must control blue striker"):
 		return
+	arena.finger_to_paddle[10] = red_slot
+	var second_red_slot: Vector2i = arena._choose_paddle(arena.red_paddles[0])
+	if not _check(second_red_slot == Vector2i(1, 1), "Second simultaneous red touch must receive the other striker"):
+		return
+	arena.finger_to_paddle.clear()
 
 	arena._capture_replay(0.081)
 	if not _check(arena.replay_frames.size() == 1, "Replay capture must store a frame"):
