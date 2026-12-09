@@ -502,11 +502,11 @@ func _choose_paddle(pos: Vector2) -> Vector2i:
 			return slot
 		return Vector2i(-1, -1)
 	if mode_name == "Team Battle":
-		var red_index := _nearest_paddle(pos, red_paddles)
+		var red_index := _nearest_paddle(pos, red_paddles, 1)
 		if pos.y >= center_y and red_index >= 0:
 			return Vector2i(1, red_index)
 		if opponent == "Same Phone" and pos.y < center_y:
-			var blue_index := _nearest_paddle(pos, blue_paddles)
+			var blue_index := _nearest_paddle(pos, blue_paddles, 0)
 			return Vector2i(0, blue_index)
 		return Vector2i(-1, -1)
 	if pos.y >= center_y:
@@ -515,10 +515,17 @@ func _choose_paddle(pos: Vector2) -> Vector2i:
 		return Vector2i(0, 0)
 	return Vector2i(-1, -1)
 
-func _nearest_paddle(pos: Vector2, paddles: Array[Vector2]) -> int:
+func _nearest_paddle(pos: Vector2, paddles: Array[Vector2], team: int) -> int:
 	var nearest := -1
 	var best := INF
 	for i in paddles.size():
+		var occupied := false
+		for assigned_slot in finger_to_paddle.values():
+			if assigned_slot == Vector2i(team, i):
+				occupied = true
+				break
+		if occupied:
+			continue
 		var d := pos.distance_squared_to(paddles[i])
 		if d < best:
 			best = d
