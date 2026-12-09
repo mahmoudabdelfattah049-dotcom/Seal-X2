@@ -24,6 +24,7 @@ func _ready() -> void:
 	back.text = "‹  BACK"
 	back.position = Vector2(16, 14)
 	back.custom_minimum_size = Vector2(112, 48)
+	_style_action_button(back)
 	back.pressed.connect(func(): back_requested.emit())
 	add_child(back)
 	var toggle := Button.new()
@@ -34,6 +35,7 @@ func _ready() -> void:
 	toggle.offset_right = -16
 	toggle.offset_top = 14
 	toggle.offset_bottom = 62
+	_style_action_button(toggle)
 	toggle.pressed.connect(func():
 		playing = not playing
 		toggle.text = "PAUSE" if playing else "PLAY"
@@ -49,6 +51,26 @@ func _process(delta: float) -> void:
 		frame_clock -= frame_duration
 		frame_index = (frame_index + 1) % frames.size()
 	queue_redraw()
+
+func _style_action_button(button: Button) -> void:
+	button.add_theme_font_size_override("font_size", 15)
+	button.add_theme_color_override("font_color", CREAM)
+	button.add_theme_color_override("font_hover_color", CREAM)
+	button.add_theme_color_override("font_pressed_color", Color("#111111"))
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color("#17191B")
+	normal.border_color = GOLD
+	normal.set_border_width_all(1)
+	normal.set_corner_radius_all(10)
+	normal.content_margin_left = 12
+	normal.content_margin_right = 12
+	button.add_theme_stylebox_override("normal", normal)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color("#29251D")
+	button.add_theme_stylebox_override("hover", hover)
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = GOLD
+	button.add_theme_stylebox_override("pressed", pressed)
 
 func _accent_color() -> Color:
 	match visual_theme:
