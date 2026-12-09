@@ -62,6 +62,14 @@ jobs:
           export/android/java_sdk_path = "$JAVA_HOME"
           EOF
 
+      - name: Verify Android toolchain
+        run: |
+          test -x "$JAVA_HOME/bin/java"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          test -d "$ANDROID_HOME/platforms/android-34"
+          test -d "$ANDROID_HOME/build-tools/34.0.0"
+          test -s "$HOME/.android/debug.keystore"
+
       - name: Import and validate Godot project
         working-directory: android/SEAL-AIR-HOCKEY
         run: godot --headless --editor --path . --quit
@@ -70,7 +78,7 @@ jobs:
         working-directory: android/SEAL-AIR-HOCKEY
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug "Android" build/SEAL-AIR-HOCKEY.apk
+          godot --headless --verbose --path . --export-debug "Android" build/SEAL-AIR-HOCKEY.apk
           test -s build/SEAL-AIR-HOCKEY.apk
 
       - name: Upload APK artifact
