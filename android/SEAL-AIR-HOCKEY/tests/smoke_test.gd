@@ -45,6 +45,10 @@ func _run_tests() -> void:
 	var second_red_slot: Vector2i = arena._choose_paddle(arena.red_paddles[0])
 	if not _check(second_red_slot == Vector2i(1, 1), "Second simultaneous red touch must receive the other striker"):
 		return
+	arena.finger_to_paddle[11] = blue_slot
+	var second_blue_slot: Vector2i = arena._choose_paddle(arena.blue_paddles[0])
+	if not _check(second_blue_slot == Vector2i(0, 1), "Second simultaneous blue touch must receive the other striker"):
+		return
 	arena.finger_to_paddle.clear()
 
 	arena._capture_replay(0.081)
