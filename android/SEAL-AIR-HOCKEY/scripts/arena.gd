@@ -36,6 +36,10 @@ var blue_score := 0
 var finished := false
 var paused := false
 var obstacles: Array[Rect2] = []
+var bonus_pucks: Array[Vector2] = []
+var bonus_velocities: Array[Vector2] = []
+var event_cooldown := 18.0
+var event_remaining := 0.0
 var board_rect := Rect2()
 var finger_to_paddle: Dictionary = {}
 var last_hit_team := 0
@@ -63,6 +67,7 @@ func _ready() -> void:
 	reset_round()
 	if play_style == "Challenge Play":
 		_setup_obstacles()
+		_setup_bonus_puck()
 	queue_redraw()
 
 func _setup_audio() -> void:
@@ -153,6 +158,12 @@ func _setup_obstacles() -> void:
 		Rect2(0.64, 0.67, 0.16, 0.025)
 	]
 
+func _setup_bonus_puck() -> void:
+	bonus_pucks.clear()
+	bonus_velocities.clear()
+	bonus_pucks.append(puck + Vector2(54, -28))
+	bonus_velocities.append(Vector2(-puck_velocity.x + 130.0, -puck_velocity.y * 0.82))
+
 func reset_round() -> void:
 	var s := get_viewport_rect().size
 	board_rect = Rect2(Vector2(22, 112), Vector2(s.x - 44, s.y - 148))
@@ -176,6 +187,8 @@ func _process(delta: float) -> void:
 	if opponent == "Network" and not NetworkManager.is_host:
 		return
 	elapsed += delta
+	if play_style == "Challenge Play":
+		_update_challenge_event(delta)
 	_update_ai(delta)
 	_move_paddles(delta)
 	_update_puck(delta)
@@ -256,6 +269,76 @@ func _update_puck(delta: float) -> void:
 					puck_velocity.y = absf(puck_velocity.y) * signf(from_center.y)
 					puck.y = rect.get_center().y + signf(from_center.y) * (rect.size.y * 0.5 + r + 1)
 				puck_velocity *= 1.04
+		_update_bonus_pucks(delta)
+
+func _update_challenge_event(delta: float) -> void:
+	if event_remaining > 0.0:
+		event_remaining = maxf(0.0, event_remaining - delta)
+		return
+	event_cooldown -= delta
+	if event_cooldown <= 0.0:
+		event_remaining = 4.0
+		event_cooldown = 22.0
+		puck_velocity *= 1.32
+		for i in bonus_velocities.size():
+			bonus_velocities[i] *= 1.18
+
+func _update_bonus_pucks(delta: float) -> void:
+	for i in bonus_pucks.size():
+		var position := bonus_pucks[i] + bonus_velocities[i] * delta
+		bonus_velocities[i] = bonus_velocities[i].move_toward(Vector2.ZERO, 1.0 * delta).limit_length(1100.0)
+		if position.x < board_rect.position.x + PUCK_RADIUS or position.x > board_rect.end.x - PUCK_RADIUS:
+			bonus_velocities[i].x *= -1.0
+			position.x = clampf(position.x, board_rect.position.x + PUCK_RADIUS, board_rect.end.x - PUCK_RADIUS)
+		var center_x := board_rect.get_center().x
+		if position.y < board_rect.position.y + PUCK_RADIUS:
+			if absf(position.x - center_x) < 76.0:
+				red_score += 1
+				_play_goal_sound()
+				_on_goal()
+				position = board_rect.get_center() + Vector2(40, 0)
+				bonus_velocities[i] = Vector2(_rng.randf_range(-170, 170), 340)
+			else:
+				bonus_velocities[i].y = absf(bonus_velocities[i].y)
+				position.y = board_rect.position.y + PUCK_RADIUS
+		elif position.y > board_rect.end.y - PUCK_RADIUS:
+			if absf(position.x - center_x) < 76.0:
+				blue_score += 1
+				_play_goal_sound()
+				_on_goal()
+				position = board_rect.get_center() + Vector2(-40, 0)
+				bonus_velocities[i] = Vector2(_rng.randf_range(-170, 170), -340)
+			else:
+				bonus_velocities[i].y = -absf(bonus_velocities[i].y)
+				position.y = board_rect.end.y - PUCK_RADIUS
+		for paddle in red_paddles:
+			_collide_bonus_puck(i, paddle, 1, position)
+			position = bonus_pucks[i]
+		for paddle in blue_paddles:
+			_collide_bonus_puck(i, paddle, -1, position)
+			position = bonus_pucks[i]
+		if play_style == "Challenge Play":
+			for obstacle in obstacles:
+				var rect := Rect2(board_rect.position + obstacle.position * board_rect.size, obstacle.size * board_rect.size)
+				if rect.grow(PUCK_RADIUS).has_point(position):
+					var offset := position - rect.get_center()
+					if absf(offset.x) > absf(offset.y):
+						bonus_velocities[i].x *= -1.0
+						position.x = rect.get_center().x + signf(offset.x) * (rect.size.x * 0.5 + PUCK_RADIUS + 1.0)
+					else:
+						bonus_velocities[i].y *= -1.0
+						position.y = rect.get_center().y + signf(offset.y) * (rect.size.y * 0.5 + PUCK_RADIUS + 1.0)
+		bonus_pucks[i] = position
+
+func _collide_bonus_puck(index: int, paddle: Vector2, team: int, position: Vector2) -> void:
+	var difference := position - paddle
+	if difference.length() < PADDLE_RADIUS + PUCK_RADIUS:
+		var normal := difference.normalized()
+		if normal.length_squared() < 0.01:
+			normal = Vector2.UP if team == 1 else Vector2.DOWN
+		bonus_velocities[index] = bonus_velocities[index].bounce(normal) + normal * 110.0
+		bonus_pucks[index] = paddle + normal * (PADDLE_RADIUS + PUCK_RADIUS + 1.0)
+		_play_puck_sound()
 
 func _check_goal_or_wall() -> void:
 	var center_x := board_rect.get_center().x
@@ -394,6 +477,8 @@ func _capture_replay(delta: float) -> void:
 		"puck": puck,
 		"red_paddles": red_paddles.duplicate(),
 		"blue_paddles": blue_paddles.duplicate(),
+		"bonus_pucks": bonus_pucks.duplicate(),
+		"bonus_velocities": bonus_velocities.duplicate(),
 		"red_score": red_score,
 		"blue_score": blue_score
 	}
@@ -409,6 +494,8 @@ func _emit_match_result() -> void:
 		"puck": puck,
 		"red_paddles": red_paddles.duplicate(),
 		"blue_paddles": blue_paddles.duplicate(),
+		"bonus_pucks": bonus_pucks.duplicate(),
+		"bonus_velocities": bonus_velocities.duplicate(),
 		"red_score": red_score,
 		"blue_score": blue_score
 	})
@@ -430,6 +517,8 @@ func _send_network_state() -> void:
 		"velocity": puck_velocity,
 		"red_paddles": red_paddles,
 		"blue_paddles": blue_paddles,
+		"bonus_pucks": bonus_pucks,
+		"bonus_velocities": bonus_velocities,
 		"red_score": red_score,
 		"blue_score": blue_score,
 		"finished": finished
@@ -443,6 +532,8 @@ func _on_network_state_received(state: Dictionary) -> void:
 	puck_velocity = state.get("velocity", puck_velocity)
 	red_paddles = state.get("red_paddles", red_paddles)
 	blue_paddles = state.get("blue_paddles", blue_paddles)
+	bonus_pucks = state.get("bonus_pucks", bonus_pucks)
+	bonus_velocities = state.get("bonus_velocities", bonus_velocities)
 	red_score = int(state.get("red_score", red_score))
 	blue_score = int(state.get("blue_score", blue_score))
 	if bool(state.get("finished", false)) and not finished:
@@ -475,9 +566,14 @@ func _draw() -> void:
 		_draw_paddle(p, BLUE)
 	for p in red_paddles:
 		_draw_paddle(p, RED)
+	for extra_puck in bonus_pucks:
+		draw_circle(extra_puck, PUCK_RADIUS, Color("#D8B36A"))
+		draw_circle(extra_puck, 7, Color("#F5E4BD"))
 	draw_circle(puck, PUCK_RADIUS, CREAM)
 	draw_circle(puck, 8, Color("#B6A78F"))
-	if practice_mode:
+	if event_remaining > 0.0:
+		draw_string(ThemeDB.fallback_font, Vector2(0, board_rect.end.y + 25), "SPEED SURGE  •  " + str(ceili(event_remaining)) + "s", HORIZONTAL_ALIGNMENT_CENTER, s.x, 14, GOLD)
+	elif practice_mode:
 		draw_string(ThemeDB.fallback_font, Vector2(0, board_rect.end.y + 25), "PRACTICE  •  DRAG YOUR STRIKER", HORIZONTAL_ALIGNMENT_CENTER, s.x, 14, GOLD)
 	if paused or finished:
 		draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, 0.72))
