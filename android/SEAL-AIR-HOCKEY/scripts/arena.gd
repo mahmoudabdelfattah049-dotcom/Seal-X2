@@ -27,6 +27,7 @@ var paddle_skin := "Classic"
 var control_sensitivity := 1.0
 var puck_player: AudioStreamPlayer
 var goal_player: AudioStreamPlayer
+var crowd_player: AudioStreamPlayer
 var pause_button: Button
 
 var puck := Vector2.ZERO
@@ -105,12 +106,16 @@ func _puck_color() -> Color:
 func _setup_audio() -> void:
 	puck_player = AudioStreamPlayer.new()
 	goal_player = AudioStreamPlayer.new()
+	crowd_player = AudioStreamPlayer.new()
 	add_child(puck_player)
 	add_child(goal_player)
+	add_child(crowd_player)
 	puck_player.volume_db = -9.0
 	goal_player.volume_db = -4.0
+	crowd_player.volume_db = -16.0
 	puck_player.stream = _make_tone(420.0, 0.045, 0.32)
 	goal_player.stream = _make_tone(660.0, 0.24, 0.52)
+	crowd_player.stream = _make_crowd_sound()
 
 func _make_tone(frequency: float, duration: float, volume: float) -> AudioStreamWAV:
 	var rate := 22050
@@ -129,6 +134,27 @@ func _make_tone(frequency: float, duration: float, volume: float) -> AudioStream
 	stream.data = samples
 	return stream
 
+func _make_crowd_sound() -> AudioStreamWAV:
+	var rate := 22050
+	var duration := 0.72
+	var frames := int(rate * duration)
+	var samples := PackedByteArray()
+	samples.resize(frames * 2)
+	var filtered_noise := 0.0
+	for i in frames:
+		var t := float(i) / float(rate)
+		filtered_noise = lerpf(filtered_noise, _rng.randf_range(-1.0, 1.0), 0.16)
+		var voices := sin(TAU * 175.0 * t) * 0.18 + sin(TAU * 235.0 * t) * 0.12 + sin(TAU * 310.0 * t) * 0.08
+		var envelope := sin(PI * float(i) / float(frames))
+		var sample := int((filtered_noise * 0.34 + voices) * envelope * 0.42 * 32767.0)
+		samples.encode_s16(i * 2, sample)
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = rate
+	stream.stereo = false
+	stream.data = samples
+	return stream
+
 func _play_puck_sound() -> void:
 	if sound_enabled and is_instance_valid(puck_player):
 		puck_player.play()
@@ -136,6 +162,7 @@ func _play_puck_sound() -> void:
 func _play_goal_sound() -> void:
 	if sound_enabled and is_instance_valid(goal_player):
 		goal_player.play()
+		crowd_player.play()
 	if haptics_enabled:
 		Input.vibrate_handheld(75)
 
