@@ -86,7 +86,7 @@ function auditData(){const issues=[],seen=new Map();for(const s of students){con
 $("#auditBtn").onclick=auditData;
 function reportCoverageEnd(start,halfUnits){
  if(!halfUnits)return null;
- const d=new Date(start+"T12:00:00");let secondHalf=d.getDate()>15;
+ const d=new Date(start+"T12:00:00");let secondHalf=d.getDate()>=15;
  let end=null;
  for(let i=0;i<halfUnits;i++){
   if(secondHalf){end=new Date(d.getFullYear(),d.getMonth()+1,0,12);d=new Date(d.getFullYear(),d.getMonth()+1,1,12);secondHalf=false}
