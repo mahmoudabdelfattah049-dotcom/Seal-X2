@@ -12,7 +12,7 @@ A portrait-first Android air-hockey game built with Godot 4.3. The game lives in
 - Same-device 1v1 and local Team Battle: 2v2 or 2v1.
 - Local Wi-Fi rooms using ENet. The host creates a room; other phones join by the host's local IP on port 24567. The host is authoritative for puck physics and match state.
 - Blue-side network players see a 180-degree rotated table view so their own goal is at the bottom of their display.
-- Adjustable match target, synthesized collision/goal sounds, optional haptic feedback, pause/menu controls, and selectable Royal Gold, Platinum, or Copper table finishes with Pearl, Amber, or Onyx puck skins.
+- Adjustable match target, synthesized collision/goal sounds, optional haptic feedback, pause/menu controls, and selectable Royal Gold, Platinum, or Copper table finishes; Classic, Double Ring, or Royal striker skins; Pearl, Amber, or Onyx puck skins; and low/standard/high control sensitivity.
 - Local player statistics, win streak, Gold Cup count, achievements, and last-match replay snapshots.
 - No paid assets or external game service required.
 
