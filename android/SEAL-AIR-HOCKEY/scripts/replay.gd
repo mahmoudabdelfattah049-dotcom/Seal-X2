@@ -93,10 +93,10 @@ func _draw() -> void:
 	var frame: Dictionary = frames[frame_index]
 	var red_list: Array = frame.get("red_paddles", [])
 	var blue_list: Array = frame.get("blue_paddles", [])
-	for position in blue_list:
-		_draw_paddle(position, BLUE)
-	for position in red_list:
-		_draw_paddle(position, RED)
+	for paddle_position in blue_list:
+		_draw_paddle(paddle_position, BLUE)
+	for paddle_position in red_list:
+		_draw_paddle(paddle_position, RED)
 	for bonus_position in frame.get("bonus_pucks", []):
 		draw_circle(bonus_position, 14, _puck_color().darkened(0.12))
 		draw_circle(bonus_position, 7, CREAM)
@@ -105,14 +105,14 @@ func _draw() -> void:
 	draw_circle(puck, 8, _puck_color().lightened(0.18))
 	draw_string(ThemeDB.fallback_font, Vector2(0, size.y - 32), "FRAME " + str(frame_index + 1) + " / " + str(frames.size()), HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, accent)
 
-func _draw_paddle(position: Vector2, color: Color) -> void:
-	draw_circle(position, 27, color.darkened(0.35))
-	draw_circle(position, 22, color)
+func _draw_paddle(paddle_position: Vector2, color: Color) -> void:
+	draw_circle(paddle_position, 27, color.darkened(0.35))
+	draw_circle(paddle_position, 22, color)
 	if paddle_skin == "Double Ring":
-		draw_arc(position, 19, 0, TAU, 48, _accent_color(), 2)
-		draw_arc(position, 13, 0, TAU, 48, CREAM, 1)
+		draw_arc(paddle_position, 19, 0, TAU, 48, _accent_color(), 2)
+		draw_arc(paddle_position, 13, 0, TAU, 48, CREAM, 1)
 	elif paddle_skin == "Royal":
-		draw_circle(position, 13, _accent_color())
-		draw_circle(position, 7, CREAM)
+		draw_circle(paddle_position, 13, _accent_color())
+		draw_circle(paddle_position, 7, CREAM)
 	else:
-		draw_circle(position, 8, CREAM)
+		draw_circle(paddle_position, 8, CREAM)
