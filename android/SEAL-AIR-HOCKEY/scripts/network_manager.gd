@@ -113,6 +113,20 @@ func local_slot() -> Vector2i:
 		return Vector2i(1, 1)
 	return Vector2i(0, 1)
 
+func slot_for_peer(peer_id: int) -> Vector2i:
+	if peer_id == 1:
+		return Vector2i(1, 0)
+	var ordered_ids: Array = connected_players.keys()
+	ordered_ids.sort()
+	var position := ordered_ids.find(peer_id)
+	if position < 1:
+		return Vector2i(-1, -1)
+	if position == 1:
+		return Vector2i(0, 0)
+	if position == 2:
+		return Vector2i(1, 1)
+	return Vector2i(0, 1)
+
 func send_paddle_input(team: int, paddle_index: int, position: Vector2) -> void:
 	if multiplayer.multiplayer_peer == null:
 		return
