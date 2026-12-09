@@ -1,6 +1,7 @@
 extends Control
 
 const Arena = preload("res://scripts/arena.gd")
+const ReplayViewer = preload("res://scripts/replay.gd")
 const SAVE_PATH := "user://seal_air_hockey.cfg"
 
 var selected_mode := "Classic Match"
@@ -11,13 +12,17 @@ var team_format := "2v2"
 var target_score := 7
 var sound_enabled := true
 var haptics_enabled := true
-var stats := {"matches": 0, "wins": 0, "losses": 0, "goals_for": 0, "goals_against": 0, "best_streak": 0, "streak": 0}
+var stats := {"matches": 0, "wins": 0, "losses": 0, "goals_for": 0, "goals_against": 0, "best_streak": 0, "streak": 0, "cups": 0}
 var tournament_round := 0
 var tournament_wins := 0
 var active_tournament := false
 var network_lobby_visible := false
 var network_status := "No room connected."
 var ip_input: LineEdit
+var last_replay: Array = []
+var last_result_winner := "RED"
+var last_result_for := 0
+var last_result_against := 0
 
 var gold := Color("#C7A56A")
 var cream := Color("#E8E1D4")
@@ -208,13 +213,17 @@ func _on_arena_back() -> void:
 	else:
 		show_options()
 
-func _on_match_finished(winner: String, red: int, blue: int) -> void:
+func _on_match_finished(winner: String, red: int, blue: int, replay: Array) -> void:
 	var local_team := 1
 	if opponent == "Network":
 		local_team = NetworkManager.local_slot().x
 	var local_won := winner == ("RED" if local_team == 1 else "BLUE")
 	var goals_for := red if local_team == 1 else blue
 	var goals_against := blue if local_team == 1 else red
+	last_replay = replay
+	last_result_winner = "RED" if local_won else "BLUE"
+	last_result_for = goals_for
+	last_result_against = goals_against
 	stats["matches"] += 1
 	stats["goals_for"] += goals_for
 	stats["goals_against"] += goals_against
@@ -241,11 +250,15 @@ func show_result(winner: String, red: int, blue: int) -> void:
 	if active_tournament:
 		if tournament_round >= 3:
 			_label("TOURNAMENT CHAMPION", 19, gold, c, true)
+			stats["cups"] += 1
+			_save_data()
 			active_tournament = false
 			tournament_round = 0
 		else:
 			_label("TOURNAMENT PROGRESS: " + str(tournament_round) + " / 3 WINS", 14, muted, c, true)
 	c.add_child(_spacer())
+	if not last_replay.is_empty():
+		_button("WATCH MATCH REPLAY", c, show_replay)
 	if active_tournament:
 		_button("NEXT TOURNAMENT MATCH", c, start_match, true)
 	if opponent == "Network":
@@ -257,6 +270,16 @@ func show_result(winner: String, red: int, blue: int) -> void:
 	else:
 		_button("REMATCH", c, start_match)
 		_button("MAIN MENU", c, show_home)
+
+func show_replay() -> void:
+	var viewer = ReplayViewer.new()
+	viewer.frames = last_replay
+	viewer.back_requested.connect(_show_last_result)
+	_clear()
+	add_child(viewer)
+
+func _show_last_result() -> void:
+	show_result(last_result_winner, last_result_for, last_result_against)
 
 func begin_tournament() -> void:
 	active_tournament = true
@@ -431,6 +454,12 @@ func show_stats() -> void:
 	_label("GOALS SCORED             " + str(stats["goals_for"]), 15, cream, c)
 	_label("GOALS CONCEDED       " + str(stats["goals_against"]), 15, cream, c)
 	_label("BEST WIN STREAK         " + str(stats["best_streak"]), 15, cream, c)
+	_label("GOLD CUPS WON           " + str(stats["cups"]), 15, cream, c)
+	_label("ACHIEVEMENTS", 13, gold, c)
+	_label(("UNLOCKED" if stats["wins"] >= 1 else "LOCKED") + "  •  FIRST VICTORY", 12, muted, c)
+	_label(("UNLOCKED" if stats["wins"] >= 10 else "LOCKED") + "  •  TEN WINS", 12, muted, c)
+	_label(("UNLOCKED" if stats["goals_for"] >= 50 else "LOCKED") + "  •  50 GOALS", 12, muted, c)
+	_label(("UNLOCKED" if stats["best_streak"] >= 3 else "LOCKED") + "  •  THREE-MATCH STREAK", 12, muted, c)
 	_button("BACK", c, show_home)
 
 func show_help() -> void:
