@@ -1,7 +1,7 @@
 extends Control
 
 signal back_requested
-signal match_finished(winner: String, red: int, blue: int)
+signal match_finished(winner: String, red: int, blue: int, replay: Array)
 
 const GOLD := Color("#C7A56A")
 const CREAM := Color("#E8E1D4")
@@ -44,6 +44,9 @@ var elapsed := 0.0
 var network_accumulator := 0.0
 var network_state_received := false
 var ai_speed := 500.0
+var replay_frames: Array[Dictionary] = []
+var replay_accumulator := 0.0
+var result_emitted := false
 var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -173,11 +176,14 @@ func _process(delta: float) -> void:
 	_update_ai(delta)
 	_move_paddles(delta)
 	_update_puck(delta)
+	_capture_replay(delta)
 	if opponent == "Network":
 		network_accumulator += delta
 		if network_accumulator >= 0.05:
 			network_accumulator = 0.0
 			_send_network_state()
+	if finished:
+		_emit_match_result()
 	queue_redraw()
 
 func _update_ai(delta: float) -> void:
@@ -272,7 +278,6 @@ func _check_goal_or_wall() -> void:
 func _on_goal() -> void:
 	if red_score >= target_score or blue_score >= target_score:
 		finished = true
-		match_finished.emit("RED" if red_score > blue_score else "BLUE", red_score, blue_score)
 
 func _collide_paddle(p: Vector2, team: int) -> void:
 	var difference := puck - p
@@ -367,6 +372,35 @@ func _set_paddle_target(team: int, index: int, pos: Vector2) -> void:
 			clampf(pos.y, board_rect.position.y + 38, board_rect.get_center().y - 18)
 		)
 
+func _capture_replay(delta: float) -> void:
+	replay_accumulator += delta
+	if replay_accumulator < 0.08:
+		return
+	replay_accumulator = 0.0
+	var frame := {
+		"puck": puck,
+		"red_paddles": red_paddles.duplicate(),
+		"blue_paddles": blue_paddles.duplicate(),
+		"red_score": red_score,
+		"blue_score": blue_score
+	}
+	replay_frames.append(frame)
+	if replay_frames.size() > 1800:
+		replay_frames.pop_front()
+
+func _emit_match_result() -> void:
+	if result_emitted:
+		return
+	result_emitted = true
+	replay_frames.append({
+		"puck": puck,
+		"red_paddles": red_paddles.duplicate(),
+		"blue_paddles": blue_paddles.duplicate(),
+		"red_score": red_score,
+		"blue_score": blue_score
+	})
+	match_finished.emit("RED" if red_score > blue_score else "BLUE", red_score, blue_score, replay_frames.duplicate(true))
+
 func _on_remote_input_received(peer_id: int, team: int, paddle_index: int, position: Vector2) -> void:
 	if opponent != "Network" or not NetworkManager.is_host:
 		return
@@ -400,7 +434,9 @@ func _on_network_state_received(state: Dictionary) -> void:
 	blue_score = int(state.get("blue_score", blue_score))
 	if bool(state.get("finished", false)) and not finished:
 		finished = true
-		match_finished.emit("RED" if red_score > blue_score else "BLUE", red_score, blue_score)
+	_capture_replay(0.08)
+	if finished:
+		_emit_match_result()
 	queue_redraw()
 
 func _draw() -> void:
