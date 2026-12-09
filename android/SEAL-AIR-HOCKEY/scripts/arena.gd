@@ -1,11 +1,7 @@
 extends Control
 
 signal back_requested
-signal match_finished(winner: String)
-
-var mode_name := "Classic Match"
-var play_style := "Clean Play"
-var opponent := "Computer"
+signal match_finished(winner: String, red: int, blue: int)
 
 const GOLD := Color("#C7A56A")
 const CREAM := Color("#E8E1D4")
@@ -13,151 +9,306 @@ const RED := Color("#B85D57")
 const BLUE := Color("#6688A8")
 const TABLE := Color("#111416")
 const LINE := Color("#756346")
+const PUCK_RADIUS := 14.0
+const PADDLE_RADIUS := 27.0
+
+var mode_name := "Classic Match"
+var play_style := "Clean Play"
+var opponent := "Computer"
+var difficulty := "Professional"
+var target_score := 7
+var team_format := "2v2"
+var practice_mode := false
 
 var puck := Vector2.ZERO
-var puck_velocity := Vector2(210, 330)
-var red_paddle := Vector2.ZERO
-var blue_paddle := Vector2.ZERO
-var red_target := Vector2.ZERO
-var blue_target := Vector2.ZERO
+var puck_velocity := Vector2(180, 300)
+var red_paddles: Array[Vector2] = []
+var blue_paddles: Array[Vector2] = []
+var red_targets: Array[Vector2] = []
+var blue_targets: Array[Vector2] = []
 var red_score := 0
 var blue_score := 0
-var dragging := -1
 var finished := false
+var paused := false
 var obstacles: Array[Rect2] = []
 var board_rect := Rect2()
+var finger_to_paddle: Dictionary = {}
+var last_hit_team := 0
+var rally_hits := 0
+var elapsed := 0.0
+var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var back := Button.new()
-	back.text = "‹  MENU"
-	back.position = Vector2(18, 16)
-	back.custom_minimum_size = Vector2(110, 46)
-	back.add_theme_color_override("font_color", GOLD)
-	back.pressed.connect(func(): back_requested.emit())
-	add_child(back)
+	_rng.randomize()
+	_setup_paddles()
 	reset_round()
 	if play_style == "Challenge Play":
-		obstacles = [Rect2(0.43, 0.38, 0.14, 0.025), Rect2(0.43, 0.59, 0.14, 0.025)]
+		_setup_obstacles()
 	queue_redraw()
+
+func _setup_paddles() -> void:
+	red_paddles.clear()
+	blue_paddles.clear()
+	red_targets.clear()
+	blue_targets.clear()
+	if mode_name == "Team Battle":
+		var count := 2 if team_format == "2v2" else 2
+		for i in count:
+			var offset := -48.0 if i == 0 else 48.0
+			red_paddles.append(Vector2(360 + offset, 0))
+			red_targets.append(Vector2(360 + offset, 0))
+		var blue_count := 2 if team_format == "2v2" else 1
+		for i in blue_count:
+			var offset := -48.0 if i == 0 else 48.0
+			blue_paddles.append(Vector2(360 + offset, 0))
+			blue_targets.append(Vector2(360 + offset, 0))
+	else:
+		red_paddles.append(Vector2.ZERO)
+		red_targets.append(Vector2.ZERO)
+		blue_paddles.append(Vector2.ZERO)
+		blue_targets.append(Vector2.ZERO)
+
+func _setup_obstacles() -> void:
+	obstacles = [
+		Rect2(0.20, 0.31, 0.16, 0.025),
+		Rect2(0.64, 0.31, 0.16, 0.025),
+		Rect2(0.20, 0.67, 0.16, 0.025),
+		Rect2(0.64, 0.67, 0.16, 0.025)
+	]
 
 func reset_round() -> void:
 	var s := get_viewport_rect().size
-	board_rect = Rect2(Vector2(22, 92), Vector2(s.x - 44, s.y - 124))
+	board_rect = Rect2(Vector2(22, 112), Vector2(s.x - 44, s.y - 148))
 	var center := board_rect.get_center()
 	puck = center
-	red_paddle = Vector2(center.x, board_rect.end.y - 125)
-	blue_paddle = Vector2(center.x, board_rect.position.y + 125)
-	red_target = red_paddle
-	blue_target = blue_paddle
-	puck_velocity = Vector2(180, 300) * (1 if randf() > 0.5 else -1)
+	for i in red_paddles.size():
+		var xoff := -48.0 if i == 0 else 48.0
+		red_paddles[i] = Vector2(center.x + xoff, board_rect.end.y - (115.0 if i == 0 else 175.0))
+		red_targets[i] = red_paddles[i]
+	for i in blue_paddles.size():
+		var xoff := -48.0 if i == 0 else 48.0
+		blue_paddles[i] = Vector2(center.x + xoff, board_rect.position.y + (115.0 if i == 0 else 175.0))
+		blue_targets[i] = blue_paddles[i]
+	puck_velocity = Vector2(_rng.randf_range(-160, 160), 320.0 * (1 if _rng.randf() > 0.5 else -1))
+	rally_hits = 0
+	queue_redraw()
 
 func _process(delta: float) -> void:
-	if finished:
+	if finished or paused:
 		return
-	var bounds := board_rect
-	if opponent == "Computer" or (mode_name == "Tournament" and opponent != "Same Phone"):
-		var ai_target := puck + Vector2(0, -55)
-		blue_paddle = blue_paddle.move_toward(Vector2(clampf(ai_target.x, bounds.position.x + 42, bounds.end.x - 42), clampf(ai_target.y, bounds.position.y + 55, bounds.position.y + bounds.size.y * 0.43)), 470 * delta)
-	elif opponent == "Same Phone":
-		blue_paddle = blue_paddle.move_toward(blue_target, 650 * delta)
-	red_paddle = red_paddle.move_toward(red_target, 720 * delta)
+	elapsed += delta
+	_update_ai(delta)
+	_move_paddles(delta)
+	_update_puck(delta)
+	queue_redraw()
+
+func _update_ai(delta: float) -> void:
+	if opponent != "Computer" and mode_name != "Tournament":
+		return
+	var speed := 330.0
+	var error := 65.0
+	match difficulty:
+		"Beginner":
+			speed = 230.0
+			error = 105.0
+		"Advanced":
+			speed = 410.0
+			error = 48.0
+		"Professional":
+			speed = 500.0
+			error = 22.0
+		"Legend":
+			speed = 590.0
+			error = 9.0
+	var target_x := puck.x + _rng.randf_range(-error, error)
+	var home_y := board_rect.position.y + 112.0
+	if puck.y < board_rect.get_center().y:
+		home_y = clampf(puck.y + 45.0, board_rect.position.y + 65.0, board_rect.position.y + board_rect.size.y * 0.43)
+	for i in blue_targets.size():
+		var x_offset := -48.0 if i == 0 else 48.0
+		var y_offset := 0.0 if i == 0 else 45.0
+		blue_targets[i] = Vector2(
+			clampf(target_x + x_offset, board_rect.position.x + 38, board_rect.end.x - 38),
+			clampf(home_y + y_offset, board_rect.position.y + 38, board_rect.position.y + board_rect.size.y * 0.44)
+		)
+	if mode_name == "Team Battle" and team_format == "2v1" and blue_targets.size() > 0:
+		blue_targets[0] = Vector2(clampf(target_x, board_rect.position.x + 38, board_rect.end.x - 38), clampf(home_y, board_rect.position.y + 38, board_rect.position.y + board_rect.size.y * 0.44))
+
+func _move_paddles(delta: float) -> void:
+	for i in red_paddles.size():
+		red_paddles[i] = red_paddles[i].move_toward(red_targets[i], 740.0 * delta)
+	for i in blue_paddles.size():
+		blue_paddles[i] = blue_paddles[i].move_toward(blue_targets[i], 620.0 * delta)
+
+func _update_puck(delta: float) -> void:
 	puck += puck_velocity * delta
-	puck_velocity = puck_velocity.move_toward(Vector2.ZERO, 8.0 * delta)
-	puck_velocity = puck_velocity.limit_length(1050)
-	var r := 13.0
-	if puck.x < bounds.position.x + r or puck.x > bounds.end.x - r:
-		puck_velocity.x *= -1
-		puck.x = clampf(puck.x, bounds.position.x + r, bounds.end.x - r)
-	if puck.y < bounds.position.y + r:
-		if absf(puck.x - bounds.get_center().x) < 72:
+	puck_velocity = puck_velocity.move_toward(Vector2.ZERO, 2.0 * delta)
+	puck_velocity = puck_velocity.limit_length(1180.0)
+	var r := PUCK_RADIUS
+	if puck.x < board_rect.position.x + r or puck.x > board_rect.end.x - r:
+		puck_velocity.x *= -1.0
+		puck.x = clampf(puck.x, board_rect.position.x + r, board_rect.end.x - r)
+	_check_goal_or_wall()
+	for p in red_paddles:
+		_collide_paddle(p, 1)
+	for p in blue_paddles:
+		_collide_paddle(p, -1)
+	if play_style == "Challenge Play":
+		for obstacle in obstacles:
+			var rect := Rect2(board_rect.position + obstacle.position * board_rect.size, obstacle.size * board_rect.size)
+			var expanded := rect.grow(PUCK_RADIUS)
+			if expanded.has_point(puck):
+				var from_center := puck - rect.get_center()
+				if absf(from_center.x) > absf(from_center.y):
+					puck_velocity.x = absf(puck_velocity.x) * signf(from_center.x)
+				else:
+					puck_velocity.y = absf(puck_velocity.y) * signf(from_center.y)
+				puck_velocity *= 1.04
+				puck = rect.get_center() + Vector2(signf(from_center.x) * (rect.size.x * 0.5 + r + 1), from_center.y)
+
+func _check_goal_or_wall() -> void:
+	var center_x := board_rect.get_center().x
+	if puck.y < board_rect.position.y + PUCK_RADIUS:
+		if absf(puck.x - center_x) < 76:
 			red_score += 1
-			_score_check()
+			_on_goal()
 			_reset_puck(1)
 		else:
 			puck_velocity.y = absf(puck_velocity.y)
-	if puck.y > bounds.end.y - r:
-		if absf(puck.x - bounds.get_center().x) < 72:
+			puck.y = board_rect.position.y + PUCK_RADIUS
+	elif puck.y > board_rect.end.y - PUCK_RADIUS:
+		if absf(puck.x - center_x) < 76:
 			blue_score += 1
-			_score_check()
+			_on_goal()
 			_reset_puck(-1)
 		else:
 			puck_velocity.y = -absf(puck_velocity.y)
-	_collide_paddle(red_paddle)
-	_collide_paddle(blue_paddle)
-	if play_style == "Challenge Play":
-		for obstacle in obstacles:
-			var rect := Rect2(bounds.position + obstacle.position * bounds.size, obstacle.size * bounds.size)
-			if rect.has_point(puck):
-				puck_velocity.y *= -1.12
-				puck_velocity.x += randf_range(-70, 70)
-	queue_redraw()
+			puck.y = board_rect.end.y - PUCK_RADIUS
 
-func _collide_paddle(p: Vector2) -> void:
+func _on_goal() -> void:
+	if red_score >= target_score or blue_score >= target_score:
+		finished = true
+		match_finished.emit("RED" if red_score > blue_score else "BLUE", red_score, blue_score)
+
+func _collide_paddle(p: Vector2, team: int) -> void:
 	var difference := puck - p
-	if difference.length() < 38:
+	var distance := difference.length()
+	if distance < PADDLE_RADIUS + PUCK_RADIUS:
 		var normal := difference.normalized()
-		if normal == Vector2.ZERO:
-			normal = Vector2.UP
-		puck_velocity = puck_velocity.bounce(normal) + normal * 115
-		puck = p + normal * 39
+		if normal.length_squared() < 0.01:
+			normal = Vector2.UP if team == 1 else Vector2.DOWN
+		puck_velocity = puck_velocity.bounce(normal) + normal * 125.0
+		puck_velocity = puck_velocity.limit_length(1180.0)
+		puck = p + normal * (PADDLE_RADIUS + PUCK_RADIUS + 1.0)
+		last_hit_team = team
+		rally_hits += 1
 
 func _reset_puck(direction: int) -> void:
 	puck = board_rect.get_center()
-	puck_velocity = Vector2(randf_range(-170, 170), 300.0 * direction)
-
-func _score_check() -> void:
-	if red_score >= 7 or blue_score >= 7:
-		finished = true
-		match_finished.emit("RED" if red_score > blue_score else "BLUE")
+	puck_velocity = Vector2(_rng.randf_range(-190, 190), 350.0 * direction)
+	rally_hits = 0
 
 func _gui_input(event: InputEvent) -> void:
+	if finished or paused:
+		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			dragging = 0 if event.position.y > board_rect.get_center().y else 1
-			_update_target(event.position)
+			var slot := _choose_paddle(event.position)
+			if slot.x >= 0:
+				finger_to_paddle[event.index] = slot
+				_set_paddle_target(int(slot.x), int(slot.y), event.position)
 		else:
-			dragging = -1
+			finger_to_paddle.erase(event.index)
 	elif event is InputEventScreenDrag:
-		_update_target(event.position)
-	elif event is InputEventMouseButton and event.pressed:
-		dragging = 0 if event.position.y > board_rect.get_center().y else 1
-		_update_target(event.position)
-	elif event is InputEventMouseMotion and dragging != -1:
-		_update_target(event.position)
+		if finger_to_paddle.has(event.index):
+			var slot: Vector2i = finger_to_paddle[event.index]
+			_set_paddle_target(slot.x, slot.y, event.position)
+	elif event is InputEventMouseButton:
+		if event.pressed:
+			var slot := _choose_paddle(event.position)
+			if slot.x >= 0:
+				finger_to_paddle[-1] = slot
+				_set_paddle_target(slot.x, slot.y, event.position)
+		else:
+			finger_to_paddle.erase(-1)
+	elif event is InputEventMouseMotion and finger_to_paddle.has(-1):
+		var slot: Vector2i = finger_to_paddle[-1]
+		_set_paddle_target(slot.x, slot.y, event.position)
 
-func _update_target(pos: Vector2) -> void:
-	if dragging == 0:
-		red_target = Vector2(clampf(pos.x, board_rect.position.x + 38, board_rect.end.x - 38), clampf(pos.y, board_rect.get_center().y + 18, board_rect.end.y - 38))
-	elif dragging == 1 and opponent == "Same Phone":
-		blue_target = Vector2(clampf(pos.x, board_rect.position.x + 38, board_rect.end.x - 38), clampf(pos.y, board_rect.position.y + 38, board_rect.get_center().y - 18))
+func _choose_paddle(pos: Vector2) -> Vector2i:
+	var center_y := board_rect.get_center().y
+	if mode_name == "Team Battle":
+		var red_index := _nearest_paddle(pos, red_paddles)
+		if pos.y >= center_y and red_index >= 0:
+			return Vector2i(1, red_index)
+		if opponent == "Same Phone" and pos.y < center_y:
+			var blue_index := _nearest_paddle(pos, blue_paddles)
+			return Vector2i(0, blue_index)
+		return Vector2i(-1, -1)
+	if pos.y >= center_y:
+		return Vector2i(1, 0)
+	if opponent == "Same Phone":
+		return Vector2i(0, 0)
+	return Vector2i(-1, -1)
+
+func _nearest_paddle(pos: Vector2, paddles: Array[Vector2]) -> int:
+	var nearest := -1
+	var best := INF
+	for i in paddles.size():
+		var d := pos.distance_squared_to(paddles[i])
+		if d < best:
+			best = d
+			nearest = i
+	return nearest
+
+func _set_paddle_target(team: int, index: int, pos: Vector2) -> void:
+	if team == 1 and index < red_targets.size():
+		red_targets[index] = Vector2(
+			clampf(pos.x, board_rect.position.x + 38, board_rect.end.x - 38),
+			clampf(pos.y, board_rect.get_center().y + 18, board_rect.end.y - 38)
+		)
+	elif team == 0 and index < blue_targets.size():
+		blue_targets[index] = Vector2(
+			clampf(pos.x, board_rect.position.x + 38, board_rect.end.x - 38),
+			clampf(pos.y, board_rect.position.y + 38, board_rect.get_center().y - 18)
+		)
 
 func _draw() -> void:
 	var s := get_viewport_rect().size
 	draw_rect(Rect2(Vector2.ZERO, s), Color("#090B0D"))
-	draw_string(ThemeDB.fallback_font, Vector2(22, 78), mode_name.to_upper() + "  •  " + play_style.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, GOLD)
-	draw_string(ThemeDB.fallback_font, Vector2(s.x - 150, 78), str(blue_score) + "  —  " + str(red_score), HORIZONTAL_ALIGNMENT_RIGHT, 130, 23, CREAM)
+	draw_string(ThemeDB.fallback_font, Vector2(22, 76), mode_name.to_upper() + "  •  " + play_style.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, s.x - 44, 13, GOLD)
+	draw_string(ThemeDB.fallback_font, Vector2(0, 105), str(blue_score) + "     —     " + str(red_score), HORIZONTAL_ALIGNMENT_CENTER, s.x, 25, CREAM)
 	draw_rect(board_rect, TABLE, true, 18)
 	draw_rect(board_rect, GOLD, false, 3)
 	var mid := board_rect.get_center()
 	draw_line(Vector2(board_rect.position.x, mid.y), Vector2(board_rect.end.x, mid.y), LINE, 2)
 	draw_arc(mid, 55, 0, TAU, 64, LINE, 2)
-	draw_rect(Rect2(Vector2(mid.x - 75, board_rect.position.y - 2), Vector2(150, 8)), BLUE, true)
-	draw_rect(Rect2(Vector2(mid.x - 75, board_rect.end.y - 6), Vector2(150, 8)), RED, true)
+	draw_rect(Rect2(Vector2(mid.x - 76, board_rect.position.y - 2), Vector2(152, 9)), BLUE, true)
+	draw_rect(Rect2(Vector2(mid.x - 76, board_rect.end.y - 7), Vector2(152, 9)), RED, true)
 	if play_style == "Challenge Play":
 		for obstacle in obstacles:
 			var rect := Rect2(board_rect.position + obstacle.position * board_rect.size, obstacle.size * board_rect.size)
 			draw_rect(rect, Color("#3B3429"), true, 6)
 			draw_rect(rect, GOLD, false, 2)
-	_draw_paddle(blue_paddle, BLUE)
-	_draw_paddle(red_paddle, RED)
-	draw_circle(puck, 14, CREAM)
-	draw_circle(puck, 9, Color("#B6A78F"))
-	if finished:
-		draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, 0.68))
-		draw_string(ThemeDB.fallback_font, Vector2(0, mid.y), "MATCH FINISHED", HORIZONTAL_ALIGNMENT_CENTER, s.x, 30, GOLD)
+	for p in blue_paddles:
+		_draw_paddle(p, BLUE)
+	for p in red_paddles:
+		_draw_paddle(p, RED)
+	draw_circle(puck, PUCK_RADIUS, CREAM)
+	draw_circle(puck, 8, Color("#B6A78F"))
+	if practice_mode:
+		draw_string(ThemeDB.fallback_font, Vector2(0, board_rect.end.y + 25), "PRACTICE  •  DRAG YOUR STRIKER", HORIZONTAL_ALIGNMENT_CENTER, s.x, 14, GOLD)
+	if paused or finished:
+		draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, 0.72))
+		draw_string(ThemeDB.fallback_font, Vector2(0, mid.y), "MATCH FINISHED" if finished else "PAUSED", HORIZONTAL_ALIGNMENT_CENTER, s.x, 30, GOLD)
 
 func _draw_paddle(pos: Vector2, color: Color) -> void:
-	draw_circle(pos, 27, color.darkened(0.35))
-	draw_circle(pos, 22, color)
-	draw_circle(pos, 8, Color("#E8E1D4"))
+	draw_circle(pos + Vector2(0, 3), PADDLE_RADIUS + 1, Color(0, 0, 0, 0.45))
+	draw_circle(pos, PADDLE_RADIUS, color.darkened(0.35))
+	draw_circle(pos, PADDLE_RADIUS - 5, color)
+	draw_circle(pos, 8, CREAM)
+
+func toggle_pause() -> void:
+	paused = not paused
+	queue_redraw()
