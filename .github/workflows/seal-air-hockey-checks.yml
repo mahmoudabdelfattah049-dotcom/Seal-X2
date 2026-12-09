@@ -3,9 +3,6 @@ name: SEAL AIR HOCKEY Godot validation
 on:
   push:
     branches: [main]
-    paths:
-      - "android/SEAL-AIR-HOCKEY/**"
-      - ".github/workflows/seal-air-hockey-checks.yml"
   workflow_dispatch:
 
 jobs:
