@@ -486,7 +486,8 @@ func show_help() -> void:
 	var c := _layout("HOW TO PLAY")
 	_label("Drag your striker to move it. Keep the puck away from your goal and send it into the opponent's goal.", 15, cream, c)
 	_label("CLEAN PLAY is pure air hockey. CHALLENGE PLAY adds arena barriers, a second puck, and timed speed-surge events. In SAME PHONE mode, the lower half controls red and the upper half controls blue.", 14, muted, c)
-	_label("TEAM BATTLE supports two red strikers against one or two blue strikers on one device. Use separate fingers to control each striker.", 14, muted, c)
+	_label("TEAM BATTLE supports 2v2 or 2v1 on one device. On Wi-Fi, each phone controls one striker: three phones for 2v1 or four for 2v2. Blue-side phones rotate the table view.", 14, muted, c)
+	_label("CHALLENGE PLAY adds a second puck and timed speed surges. Settings let you change the table finish and puck skin.", 14, muted, c)
 	_label("First player to the selected goal target wins.", 14, cream, c)
 	_button("BACK", c, show_home)
 
