@@ -15,6 +15,9 @@ var stats := {"matches": 0, "wins": 0, "losses": 0, "goals_for": 0, "goals_again
 var tournament_round := 0
 var tournament_wins := 0
 var active_tournament := false
+var network_lobby_visible := false
+var network_status := "No room connected."
+var ip_input: LineEdit
 
 var gold := Color("#C7A56A")
 var cream := Color("#E8E1D4")
@@ -24,6 +27,10 @@ var bg := Color("#090B0D")
 
 func _ready() -> void:
 	_load_data()
+	NetworkManager.room_status_changed.connect(_on_network_status_changed)
+	NetworkManager.roster_changed.connect(_on_network_roster_changed)
+	NetworkManager.room_config_received.connect(_on_network_config_received)
+	NetworkManager.match_start_received.connect(_on_network_match_start)
 	show_home()
 
 func _load_data() -> void:
@@ -150,6 +157,7 @@ func show_options() -> void:
 	_button("CHANGE AI LEVEL", c, _cycle_difficulty)
 	_button("FIRST TO " + str(target_score) + " GOALS", c, _cycle_target)
 	_button("START MATCH", c, start_match, true)
+	_button("LOCAL WI-FI MULTIPLAYER", c, show_network_setup)
 	_button("BACK", c, show_modes)
 
 func _set_style(value: String) -> void:
@@ -175,6 +183,9 @@ func _cycle_team_format() -> void:
 	show_options()
 
 func start_match() -> void:
+	if opponent == "Network":
+		start_network_match(NetworkManager.is_host)
+		return
 	var arena = Arena.new()
 	arena.mode_name = selected_mode
 	arena.play_style = play_style
@@ -220,8 +231,15 @@ func show_result(winner: String, red: int, blue: int) -> void:
 	c.add_child(_spacer())
 	if active_tournament:
 		_button("NEXT TOURNAMENT MATCH", c, start_match, true)
-	_button("REMATCH", c, start_match)
-	_button("MAIN MENU", c, show_home)
+	if opponent == "Network":
+		if NetworkManager.is_host:
+			_button("HOST REMATCH", c, func(): start_network_match(true), true)
+		else:
+			_label("Waiting for the host to start the next match.", 13, muted, c, true)
+		_button("DISCONNECT & MAIN MENU", c, _exit_network_room)
+	else:
+		_button("REMATCH", c, start_match)
+		_button("MAIN MENU", c, show_home)
 
 func begin_tournament() -> void:
 	active_tournament = true
@@ -261,6 +279,119 @@ func _start_practice(challenge: bool) -> void:
 	back.custom_minimum_size = Vector2(150, 46)
 	back.pressed.connect(show_practice)
 	arena.add_child(back)
+
+func show_network_setup() -> void:
+	network_lobby_visible = false
+	var c := _layout("LOCAL WI-FI")
+	_label("Use the same phone hotspot or Wi-Fi network on every device. Internet access is not required.", 14, cream, c)
+	_label("HOST ADDRESS", 12, gold, c)
+	ip_input = LineEdit.new()
+	ip_input.placeholder_text = "Host local IP, e.g. 192.168.43.1"
+	ip_input.text = "192.168.43.1"
+	ip_input.custom_minimum_size.y = 50
+	c.add_child(ip_input)
+	_button("CREATE ROOM", c, _create_network_room, true)
+	_button("JOIN ROOM", c, _join_network_room)
+	_label("Default room port: 24567", 12, muted, c, true)
+	_button("BACK", c, show_options)
+
+func _create_network_room() -> void:
+	var max_clients := 1
+	if selected_mode == "Team Battle":
+		max_clients = 2 if team_format == "2v1" else 3
+	var error := NetworkManager.host_room(24567, max_clients)
+	if error == OK:
+		opponent = "Network"
+		NetworkManager.send_room_config(_current_network_config())
+		show_network_lobby()
+
+func _join_network_room() -> void:
+	var address := "192.168.43.1"
+	if is_instance_valid(ip_input) and not ip_input.text.strip_edges().is_empty():
+		address = ip_input.text.strip_edges()
+	var error := NetworkManager.join_room(address, 24567)
+	if error == OK:
+		opponent = "Network"
+		show_network_lobby()
+
+func _current_network_config() -> Dictionary:
+	return {
+		"mode": selected_mode,
+		"style": play_style,
+		"team_format": team_format,
+		"difficulty": difficulty,
+		"target_score": target_score
+	}
+
+func show_network_lobby() -> void:
+	network_lobby_visible = true
+	var c := _layout("ROOM LOBBY")
+	_label(network_status, 13, gold, c, true)
+	_label("CONNECTED PLAYERS", 12, muted, c)
+	for player_id in NetworkManager.connected_players.keys():
+		_label(str(player_id) + "  •  " + str(NetworkManager.connected_players[player_id]), 14, cream, c)
+	var needed := 2
+	if selected_mode == "Team Battle":
+		needed = 3 if team_format == "2v1" else 4
+	_label("Players required: " + str(needed), 12, muted, c, true)
+	if NetworkManager.is_host:
+		var start_button := _button("START NETWORK MATCH", c, _host_start_network_match, true)
+		start_button.disabled = NetworkManager.connected_players.size() < needed
+	else:
+		_label("Waiting for the host to start the match...", 14, cream, c, true)
+	_button("LEAVE ROOM", c, _exit_network_room)
+
+func _host_start_network_match() -> void:
+	var needed := 2
+	if selected_mode == "Team Battle":
+		needed = 3 if team_format == "2v1" else 4
+	if NetworkManager.connected_players.size() < needed:
+		network_status = "Not enough players yet."
+		show_network_lobby()
+		return
+	NetworkManager.send_room_config(_current_network_config())
+	NetworkManager.start_remote_match()
+	start_network_match(false)
+
+func _on_network_status_changed(message: String) -> void:
+	network_status = message
+	if network_lobby_visible:
+		show_network_lobby()
+
+func _on_network_roster_changed(_players: Dictionary) -> void:
+	if network_lobby_visible:
+		show_network_lobby()
+
+func _on_network_config_received(config: Dictionary) -> void:
+	selected_mode = str(config.get("mode", "Classic Match"))
+	play_style = str(config.get("style", "Clean Play"))
+	team_format = str(config.get("team_format", "2v2"))
+	difficulty = str(config.get("difficulty", "Professional"))
+	target_score = int(config.get("target_score", 7))
+
+func _on_network_match_start() -> void:
+	if not NetworkManager.is_host:
+		start_network_match(false)
+
+func start_network_match(_broadcast_start: bool) -> void:
+	network_lobby_visible = false
+	opponent = "Network"
+	var arena = Arena.new()
+	arena.mode_name = selected_mode
+	arena.play_style = play_style
+	arena.opponent = "Network"
+	arena.difficulty = difficulty
+	arena.target_score = target_score
+	arena.team_format = team_format
+	arena.match_finished.connect(_on_match_finished)
+	_clear()
+	add_child(arena)
+
+func _exit_network_room() -> void:
+	network_lobby_visible = false
+	NetworkManager.disconnect_room()
+	opponent = "Computer"
+	show_home()
 
 func show_stats() -> void:
 	var c := _layout("PLAYER PROFILE")
