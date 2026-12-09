@@ -66,6 +66,9 @@ func _draw() -> void:
 		_draw_paddle(position, BLUE)
 	for position in red_list:
 		_draw_paddle(position, RED)
+	for bonus_position in frame.get("bonus_pucks", []):
+		draw_circle(bonus_position, 14, Color("#D8B36A"))
+		draw_circle(bonus_position, 7, Color("#F5E4BD"))
 	var puck: Vector2 = frame.get("puck", mid)
 	draw_circle(puck, 14, CREAM)
 	draw_circle(puck, 8, Color("#B6A78F"))
