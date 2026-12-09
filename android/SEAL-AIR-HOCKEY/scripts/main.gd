@@ -93,7 +93,7 @@ func _button(text: String, parent: Control, callback: Callable, primary := false
 	normal.content_margin_left = 16
 	normal.content_margin_right = 16
 	b.add_theme_stylebox_override("normal", normal)
-	var hover: StyleBoxFlat = normal.duplicate()
+	var hover := normal.duplicate() as StyleBoxFlat
 	hover.bg_color = Color("#D7B77D") if primary else Color("#242629")
 	b.add_theme_stylebox_override("hover", hover)
 	b.pressed.connect(callback)
