@@ -20,7 +20,7 @@ func _ready() -> void:
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
 
-func host_room(port: int = DEFAULT_PORT, max_clients: int = 3) -> Error:
+func host_room(port: int = DEFAULT_PORT, max_clients: int = 3) -> int:
 	disconnect_room()
 	var peer := ENetMultiplayerPeer.new()
 	var error := peer.create_server(port, max_clients)
