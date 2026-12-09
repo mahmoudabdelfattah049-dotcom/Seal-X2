@@ -339,7 +339,7 @@ func _update_bonus_pucks(delta: float) -> void:
 				bonus_velocities[i].y = absf(bonus_velocities[i].y)
 				bonus_position.y = board_rect.position.y + PUCK_RADIUS
 		elif bonus_position.y > board_rect.end.y - PUCK_RADIUS:
-			if absf(position.x - center_x) < 76.0:
+			if absf(bonus_position.x - center_x) < 76.0:
 				blue_score += 1
 				_play_goal_sound()
 				_on_goal()
