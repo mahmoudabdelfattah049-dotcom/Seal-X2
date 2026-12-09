@@ -47,12 +47,14 @@ var ai_speed := 500.0
 var replay_frames: Array[Dictionary] = []
 var replay_accumulator := 0.0
 var result_emitted := false
+var rotate_view := false
 var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_rng.randomize()
 	if opponent == "Network":
+		rotate_view = NetworkManager.local_slot().x == 0
 		NetworkManager.remote_input_received.connect(_on_remote_input_received)
 		NetworkManager.match_state_received.connect(_on_network_state_received)
 	_setup_audio()
@@ -302,18 +304,19 @@ func _reset_puck(direction: int) -> void:
 func _gui_input(event: InputEvent) -> void:
 	if finished or paused:
 		return
+	var input_position := _to_game_position(event.position) if event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouseButton or event is InputEventMouseMotion else Vector2.ZERO
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			var slot := _choose_paddle(event.position)
+			var slot := _choose_paddle(input_position)
 			if slot.x >= 0:
 				finger_to_paddle[event.index] = slot
-				_set_paddle_target(int(slot.x), int(slot.y), event.position)
+				_set_paddle_target(int(slot.x), int(slot.y), input_position)
 		else:
 			finger_to_paddle.erase(event.index)
 	elif event is InputEventScreenDrag:
 		if finger_to_paddle.has(event.index):
 			var slot: Vector2i = finger_to_paddle[event.index]
-			_set_paddle_target(slot.x, slot.y, event.position)
+			_set_paddle_target(slot.x, slot.y, input_position)
 	elif event is InputEventMouseButton:
 		if event.pressed:
 			var slot := _choose_paddle(event.position)
@@ -326,8 +329,21 @@ func _gui_input(event: InputEvent) -> void:
 		var slot: Vector2i = finger_to_paddle[-1]
 		_set_paddle_target(slot.x, slot.y, event.position)
 
+func _to_game_position(pos: Vector2) -> Vector2:
+	if rotate_view:
+		var size := get_viewport_rect().size
+		return Vector2(size.x - pos.x, size.y - pos.y)
+	return pos
+
 func _choose_paddle(pos: Vector2) -> Vector2i:
 	var center_y := board_rect.get_center().y
+	if opponent == "Network":
+		var slot: Vector2i = NetworkManager.local_slot()
+		if slot.x == 1 and pos.y >= center_y:
+			return slot
+		if slot.x == 0 and pos.y < center_y:
+			return slot
+		return Vector2i(-1, -1)
 	if mode_name == "Team Battle":
 		var red_index := _nearest_paddle(pos, red_paddles)
 		if pos.y >= center_y and red_index >= 0:
@@ -335,13 +351,6 @@ func _choose_paddle(pos: Vector2) -> Vector2i:
 		if opponent == "Same Phone" and pos.y < center_y:
 			var blue_index := _nearest_paddle(pos, blue_paddles)
 			return Vector2i(0, blue_index)
-		return Vector2i(-1, -1)
-	if opponent == "Network":
-		var slot: Vector2i = NetworkManager.local_slot()
-		if slot.x == 1 and pos.y >= center_y:
-			return slot
-		if slot.x == 0 and pos.y < center_y:
-			return slot
 		return Vector2i(-1, -1)
 	if pos.y >= center_y:
 		return Vector2i(1, 0)
@@ -443,6 +452,8 @@ func _on_network_state_received(state: Dictionary) -> void:
 func _draw() -> void:
 	var s := get_viewport_rect().size
 	draw_rect(Rect2(Vector2.ZERO, s), Color("#090B0D"))
+	if rotate_view:
+		draw_set_transform(Vector2(s.x, s.y), PI)
 	draw_string(ThemeDB.fallback_font, Vector2(22, 76), mode_name.to_upper() + "  •  " + play_style.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, s.x - 44, 13, GOLD)
 	draw_string(ThemeDB.fallback_font, Vector2(0, 105), str(blue_score) + "     —     " + str(red_score), HORIZONTAL_ALIGNMENT_CENTER, s.x, 25, CREAM)
 	draw_rect(board_rect, TABLE, true, 18)
@@ -468,6 +479,8 @@ func _draw() -> void:
 	if paused or finished:
 		draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, 0.72))
 		draw_string(ThemeDB.fallback_font, Vector2(0, mid.y), "MATCH FINISHED" if finished else "PAUSED", HORIZONTAL_ALIGNMENT_CENTER, s.x, 30, GOLD)
+	if rotate_view:
+		draw_set_transform(Vector2.ZERO, 0.0)
 
 func _draw_paddle(pos: Vector2, color: Color) -> void:
 	draw_circle(pos + Vector2(0, 3), PADDLE_RADIUS + 1, Color(0, 0, 0, 0.45))
