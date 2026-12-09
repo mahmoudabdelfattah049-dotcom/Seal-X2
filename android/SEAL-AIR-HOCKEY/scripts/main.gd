@@ -12,6 +12,8 @@ var team_format := "2v2"
 var target_score := 7
 var sound_enabled := true
 var haptics_enabled := true
+var visual_theme := "Royal Gold"
+var puck_skin := "Pearl"
 var stats := {"matches": 0, "wins": 0, "losses": 0, "goals_for": 0, "goals_against": 0, "best_streak": 0, "streak": 0, "cups": 0}
 var tournament_round := 0
 var tournament_wins := 0
@@ -44,6 +46,8 @@ func _load_data() -> void:
 		return
 	sound_enabled = cfg.get_value("settings", "sound", true)
 	haptics_enabled = cfg.get_value("settings", "haptics", true)
+	visual_theme = cfg.get_value("settings", "visual_theme", "Royal Gold")
+	puck_skin = cfg.get_value("settings", "puck_skin", "Pearl")
 	difficulty = cfg.get_value("settings", "difficulty", "Professional")
 	for key in stats.keys():
 		stats[key] = cfg.get_value("stats", key, stats[key])
@@ -52,6 +56,8 @@ func _save_data() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("settings", "sound", sound_enabled)
 	cfg.set_value("settings", "haptics", haptics_enabled)
+	cfg.set_value("settings", "visual_theme", visual_theme)
+	cfg.set_value("settings", "puck_skin", puck_skin)
 	cfg.set_value("settings", "difficulty", difficulty)
 	for key in stats.keys():
 		cfg.set_value("stats", key, stats[key])
@@ -200,6 +206,8 @@ func start_match() -> void:
 	arena.team_format = team_format
 	arena.sound_enabled = sound_enabled
 	arena.haptics_enabled = haptics_enabled
+	arena.visual_theme = visual_theme
+	arena.puck_skin = puck_skin
 	arena.back_requested.connect(_on_arena_back)
 	arena.match_finished.connect(_on_match_finished)
 	_clear()
@@ -313,6 +321,8 @@ func _start_practice(challenge: bool) -> void:
 	arena.target_score = 999
 	arena.sound_enabled = sound_enabled
 	arena.haptics_enabled = haptics_enabled
+	arena.visual_theme = visual_theme
+	arena.puck_skin = puck_skin
 	arena.back_requested.connect(show_practice)
 	_clear()
 	add_child(arena)
@@ -437,6 +447,8 @@ func start_network_match(broadcast_start: bool) -> void:
 	arena.team_format = team_format
 	arena.sound_enabled = sound_enabled
 	arena.haptics_enabled = haptics_enabled
+	arena.visual_theme = visual_theme
+	arena.puck_skin = puck_skin
 	arena.back_requested.connect(_on_arena_back)
 	arena.match_finished.connect(_on_match_finished)
 	_clear()
@@ -480,6 +492,8 @@ func show_settings() -> void:
 	var c := _layout("SETTINGS")
 	_button("SOUND: " + ("ON" if sound_enabled else "OFF"), c, _toggle_sound)
 	_button("HAPTICS: " + ("ON" if haptics_enabled else "OFF"), c, _toggle_haptics)
+	_button("TABLE FINISH: " + visual_theme.to_upper(), c, _cycle_visual_theme)
+	_button("PUCK SKIN: " + puck_skin.to_upper(), c, _cycle_puck_skin)
 	_label("AI DEFAULT: " + difficulty.to_upper(), 13, muted, c)
 	_button("CHANGE AI LEVEL", c, _cycle_global_difficulty)
 	_label("Settings and match statistics are saved on this device.", 13, muted, c)
@@ -492,6 +506,18 @@ func _toggle_sound() -> void:
 
 func _toggle_haptics() -> void:
 	haptics_enabled = not haptics_enabled
+	_save_data()
+	show_settings()
+
+func _cycle_visual_theme() -> void:
+	var choices := ["Royal Gold", "Platinum", "Copper"]
+	visual_theme = choices[(choices.find(visual_theme) + 1) % choices.size()]
+	_save_data()
+	show_settings()
+
+func _cycle_puck_skin() -> void:
+	var choices := ["Pearl", "Amber", "Onyx"]
+	puck_skin = choices[(choices.find(puck_skin) + 1) % choices.size()]
 	_save_data()
 	show_settings()
 
