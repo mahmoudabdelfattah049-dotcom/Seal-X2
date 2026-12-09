@@ -268,9 +268,9 @@ func _update_ai(delta: float) -> void:
 func _move_paddles(delta: float) -> void:
 	for i in red_paddles.size():
 		red_paddles[i] = red_paddles[i].move_toward(red_targets[i], 740.0 * control_sensitivity * delta)
-	var blue_speed := ai_speed if opponent == "Computer" or mode_name == "Tournament" else 620.0
+	var blue_speed := ai_speed if opponent == "Computer" or mode_name == "Tournament" else 620.0 * control_sensitivity
 	for i in blue_paddles.size():
-		blue_paddles[i] = blue_paddles[i].move_toward(blue_targets[i], blue_speed * control_sensitivity * delta)
+		blue_paddles[i] = blue_paddles[i].move_toward(blue_targets[i], blue_speed * delta)
 
 func _update_puck(delta: float) -> void:
 	puck += puck_velocity * delta
