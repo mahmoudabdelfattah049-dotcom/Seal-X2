@@ -23,6 +23,7 @@ var sound_enabled := true
 var haptics_enabled := true
 var visual_theme := "Royal Gold"
 var puck_skin := "Pearl"
+var paddle_skin := "Classic"
 var control_sensitivity := 1.0
 var puck_player: AudioStreamPlayer
 var goal_player: AudioStreamPlayer
@@ -629,7 +630,14 @@ func _draw_paddle(pos: Vector2, color: Color) -> void:
 	draw_circle(pos + Vector2(0, 3), PADDLE_RADIUS + 1, Color(0, 0, 0, 0.45))
 	draw_circle(pos, PADDLE_RADIUS, color.darkened(0.35))
 	draw_circle(pos, PADDLE_RADIUS - 5, color)
-	draw_circle(pos, 8, CREAM)
+	if paddle_skin == "Double Ring":
+		draw_arc(pos, PADDLE_RADIUS - 8, 0, TAU, 48, _accent_color(), 2)
+		draw_arc(pos, PADDLE_RADIUS - 14, 0, TAU, 48, CREAM, 1)
+	elif paddle_skin == "Royal":
+		draw_circle(pos, 13, _accent_color())
+		draw_circle(pos, 7, CREAM)
+	else:
+		draw_circle(pos, 8, CREAM)
 
 func toggle_pause() -> void:
 	paused = not paused
