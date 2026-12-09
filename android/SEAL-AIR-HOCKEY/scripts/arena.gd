@@ -40,6 +40,7 @@ var bonus_pucks: Array[Vector2] = []
 var bonus_velocities: Array[Vector2] = []
 var event_cooldown := 18.0
 var event_remaining := 0.0
+var speed_surge_active := false
 var board_rect := Rect2()
 var finger_to_paddle: Dictionary = {}
 var last_hit_team := 0
@@ -273,11 +274,17 @@ func _update_puck(delta: float) -> void:
 func _update_challenge_event(delta: float) -> void:
 	if event_remaining > 0.0:
 		event_remaining = maxf(0.0, event_remaining - delta)
+		if event_remaining == 0.0 and speed_surge_active:
+			puck_velocity *= 0.76
+			for i in bonus_velocities.size():
+				bonus_velocities[i] *= 0.85
+			speed_surge_active = false
 		return
 	event_cooldown -= delta
 	if event_cooldown <= 0.0:
 		event_remaining = 4.0
 		event_cooldown = 22.0
+		speed_surge_active = true
 		puck_velocity *= 1.32
 		for i in bonus_velocities.size():
 			bonus_velocities[i] *= 1.18
