@@ -19,6 +19,11 @@ var difficulty := "Professional"
 var target_score := 7
 var team_format := "2v2"
 var practice_mode := false
+var sound_enabled := true
+var haptics_enabled := true
+var puck_player: AudioStreamPlayer
+var goal_player: AudioStreamPlayer
+var pause_button: Button
 
 var puck := Vector2.ZERO
 var puck_velocity := Vector2(180, 300)
@@ -46,11 +51,70 @@ func _ready() -> void:
 	if opponent == "Network":
 		NetworkManager.remote_input_received.connect(_on_remote_input_received)
 		NetworkManager.match_state_received.connect(_on_network_state_received)
+	_setup_audio()
+	_setup_action_buttons()
 	_setup_paddles()
 	reset_round()
 	if play_style == "Challenge Play":
 		_setup_obstacles()
 	queue_redraw()
+
+func _setup_audio() -> void:
+	puck_player = AudioStreamPlayer.new()
+	goal_player = AudioStreamPlayer.new()
+	add_child(puck_player)
+	add_child(goal_player)
+	puck_player.volume_db = -9.0
+	goal_player.volume_db = -4.0
+	puck_player.stream = _make_tone(420.0, 0.045, 0.32)
+	goal_player.stream = _make_tone(660.0, 0.24, 0.52)
+
+func _make_tone(frequency: float, duration: float, volume: float) -> AudioStreamWAV:
+	var rate := 22050
+	var frames := int(rate * duration)
+	var samples := PackedByteArray()
+	samples.resize(frames * 2)
+	for i in frames:
+		var t := float(i) / float(rate)
+		var envelope := pow(1.0 - float(i) / float(frames), 2.0)
+		var sample := int(sin(TAU * frequency * t) * envelope * volume * 32767.0)
+		samples.encode_s16(i * 2, sample)
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = rate
+	stream.stereo = false
+	stream.data = samples
+	return stream
+
+func _play_puck_sound() -> void:
+	if sound_enabled and is_instance_valid(puck_player):
+		puck_player.play()
+
+func _play_goal_sound() -> void:
+	if sound_enabled and is_instance_valid(goal_player):
+		goal_player.play()
+	if haptics_enabled:
+		Input.vibrate_handheld(75)
+
+func _setup_action_buttons() -> void:
+	var menu := Button.new()
+	menu.text = "‹  MENU"
+	menu.position = Vector2(16, 14)
+	menu.custom_minimum_size = Vector2(112, 48)
+	menu.add_theme_font_size_override("font_size", 15)
+	menu.pressed.connect(func(): back_requested.emit())
+	add_child(menu)
+	pause_button = Button.new()
+	pause_button.text = "PAUSE"
+	pause_button.anchor_left = 1.0
+	pause_button.anchor_right = 1.0
+	pause_button.offset_left = -112
+	pause_button.offset_right = -16
+	pause_button.offset_top = 14
+	pause_button.offset_bottom = 62
+	pause_button.add_theme_font_size_override("font_size", 15)
+	pause_button.pressed.connect(toggle_pause)
+	add_child(pause_button)
 
 func _setup_paddles() -> void:
 	red_paddles.clear()
@@ -160,6 +224,7 @@ func _update_puck(delta: float) -> void:
 	var r := PUCK_RADIUS
 	if puck.x < board_rect.position.x + r or puck.x > board_rect.end.x - r:
 		puck_velocity.x *= -1.0
+		_play_puck_sound()
 		puck.x = clampf(puck.x, board_rect.position.x + r, board_rect.end.x - r)
 	_check_goal_or_wall()
 	for p in red_paddles:
@@ -184,6 +249,7 @@ func _check_goal_or_wall() -> void:
 	if puck.y < board_rect.position.y + PUCK_RADIUS:
 		if absf(puck.x - center_x) < 76:
 			red_score += 1
+			_play_goal_sound()
 			_on_goal()
 			_reset_puck(1)
 		else:
@@ -192,6 +258,7 @@ func _check_goal_or_wall() -> void:
 	elif puck.y > board_rect.end.y - PUCK_RADIUS:
 		if absf(puck.x - center_x) < 76:
 			blue_score += 1
+			_play_goal_sound()
 			_on_goal()
 			_reset_puck(-1)
 		else:
@@ -211,6 +278,7 @@ func _collide_paddle(p: Vector2, team: int) -> void:
 		if normal.length_squared() < 0.01:
 			normal = Vector2.UP if team == 1 else Vector2.DOWN
 		puck_velocity = puck_velocity.bounce(normal) + normal * 125.0
+		_play_puck_sound()
 		puck_velocity = puck_velocity.limit_length(1180.0)
 		puck = p + normal * (PADDLE_RADIUS + PUCK_RADIUS + 1.0)
 		last_hit_team = team
@@ -368,4 +436,6 @@ func _draw_paddle(pos: Vector2, color: Color) -> void:
 
 func toggle_pause() -> void:
 	paused = not paused
+	if is_instance_valid(pause_button):
+		pause_button.text = "RESUME" if paused else "PAUSE"
 	queue_redraw()
