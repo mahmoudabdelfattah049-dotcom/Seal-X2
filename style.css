@@ -24,3 +24,5 @@ table{width:100%;border-collapse:collapse;min-width:620px;font-size:12px}th,td{p
 .table-note{font-size:10px;color:var(--muted);margin:8px 2px}
 .auth-main .login-card .status{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:650px){.subject-roster-tab{flex:1;min-width:120px}.subject-admin-actions{flex-wrap:wrap}}
+
+.report-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.report-actions select{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;color:var(--ink);font:inherit;font-size:11px;min-width:130px}@media(max-width:700px){.report-actions{width:100%}.report-actions>*{flex:1}}
