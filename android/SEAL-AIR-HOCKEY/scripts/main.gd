@@ -14,6 +14,7 @@ var sound_enabled := true
 var haptics_enabled := true
 var visual_theme := "Royal Gold"
 var puck_skin := "Pearl"
+var paddle_skin := "Classic"
 var control_sensitivity := 1.0
 var stats := {"matches": 0, "wins": 0, "losses": 0, "goals_for": 0, "goals_against": 0, "best_streak": 0, "streak": 0, "cups": 0}
 var tournament_round := 0
@@ -49,6 +50,7 @@ func _load_data() -> void:
 	haptics_enabled = cfg.get_value("settings", "haptics", true)
 	visual_theme = cfg.get_value("settings", "visual_theme", "Royal Gold")
 	puck_skin = cfg.get_value("settings", "puck_skin", "Pearl")
+	paddle_skin = cfg.get_value("settings", "paddle_skin", "Classic")
 	control_sensitivity = cfg.get_value("settings", "control_sensitivity", 1.0)
 	difficulty = cfg.get_value("settings", "difficulty", "Professional")
 	for key in stats.keys():
@@ -60,6 +62,7 @@ func _save_data() -> void:
 	cfg.set_value("settings", "haptics", haptics_enabled)
 	cfg.set_value("settings", "visual_theme", visual_theme)
 	cfg.set_value("settings", "puck_skin", puck_skin)
+	cfg.set_value("settings", "paddle_skin", paddle_skin)
 	cfg.set_value("settings", "control_sensitivity", control_sensitivity)
 	cfg.set_value("settings", "difficulty", difficulty)
 	for key in stats.keys():
@@ -211,6 +214,7 @@ func start_match() -> void:
 	arena.haptics_enabled = haptics_enabled
 	arena.visual_theme = visual_theme
 	arena.puck_skin = puck_skin
+	arena.paddle_skin = paddle_skin
 	arena.control_sensitivity = control_sensitivity
 	arena.back_requested.connect(_on_arena_back)
 	arena.match_finished.connect(_on_match_finished)
@@ -288,6 +292,7 @@ func show_replay() -> void:
 	viewer.frames = last_replay
 	viewer.visual_theme = visual_theme
 	viewer.puck_skin = puck_skin
+	viewer.paddle_skin = paddle_skin
 	viewer.back_requested.connect(_show_last_result)
 	_clear()
 	add_child(viewer)
@@ -503,6 +508,7 @@ func show_settings() -> void:
 	_button("HAPTICS: " + ("ON" if haptics_enabled else "OFF"), c, _toggle_haptics)
 	_button("TABLE FINISH: " + visual_theme.to_upper(), c, _cycle_visual_theme)
 	_button("PUCK SKIN: " + puck_skin.to_upper(), c, _cycle_puck_skin)
+	_button("PADDLE SKIN: " + paddle_skin.to_upper(), c, _cycle_paddle_skin)
 	_button("CONTROL SENSITIVITY: " + _sensitivity_name(), c, _cycle_control_sensitivity)
 	_label("AI DEFAULT: " + difficulty.to_upper(), 13, muted, c)
 	_button("CHANGE AI LEVEL", c, _cycle_global_difficulty)
@@ -536,6 +542,12 @@ func _cycle_control_sensitivity() -> void:
 func _cycle_visual_theme() -> void:
 	var choices := ["Royal Gold", "Platinum", "Copper"]
 	visual_theme = choices[(choices.find(visual_theme) + 1) % choices.size()]
+	_save_data()
+	show_settings()
+
+func _cycle_paddle_skin() -> void:
+	var choices := ["Classic", "Double Ring", "Royal"]
+	paddle_skin = choices[(choices.find(paddle_skin) + 1) % choices.size()]
 	_save_data()
 	show_settings()
 
