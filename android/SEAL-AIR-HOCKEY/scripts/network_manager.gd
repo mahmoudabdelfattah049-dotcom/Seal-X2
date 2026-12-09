@@ -5,6 +5,7 @@ signal roster_changed(players: Dictionary)
 signal remote_input_received(peer_id: int, team: int, paddle_index: int, position: Vector2)
 signal match_state_received(state: Dictionary)
 signal room_config_received(config: Dictionary)
+signal match_start_received
 
 const DEFAULT_PORT := 24567
 var is_host := false
@@ -159,6 +160,14 @@ func send_room_config(config: Dictionary) -> void:
 func receive_room_config(config: Dictionary) -> void:
 	room_config = config
 	room_config_received.emit(config)
+
+func start_remote_match() -> void:
+	if is_host:
+		remote_start_match.rpc()
+
+@rpc("authority", "reliable")
+func remote_start_match() -> void:
+	match_start_received.emit()
 
 func is_connected_to_room() -> bool:
 	return multiplayer.multiplayer_peer != null and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
