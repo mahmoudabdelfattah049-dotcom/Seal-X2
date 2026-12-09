@@ -252,10 +252,18 @@ func _update_ai(delta: float) -> void:
 			speed = 590.0
 			error = 9.0
 	ai_speed = speed
-	var target_x := puck.x + _rng.randf_range(-error, error)
+	var tracked_puck := puck
+	var threat_distance := absf(puck.y - board_rect.position.y)
+	for extra_puck in bonus_pucks:
+		if extra_puck.y < board_rect.get_center().y:
+			var distance_to_goal := absf(extra_puck.y - board_rect.position.y)
+			if distance_to_goal < threat_distance:
+				tracked_puck = extra_puck
+				threat_distance = distance_to_goal
+	var target_x := tracked_puck.x + _rng.randf_range(-error, error)
 	var home_y := board_rect.position.y + 112.0
-	if puck.y < board_rect.get_center().y:
-		home_y = clampf(puck.y + 45.0, board_rect.position.y + 65.0, board_rect.position.y + board_rect.size.y * 0.43)
+	if tracked_puck.y < board_rect.get_center().y:
+		home_y = clampf(tracked_puck.y + 45.0, board_rect.position.y + 65.0, board_rect.position.y + board_rect.size.y * 0.43)
 	for i in blue_targets.size():
 		var x_offset := -48.0 if i == 0 else 48.0
 		var y_offset := 0.0 if i == 0 else 45.0
