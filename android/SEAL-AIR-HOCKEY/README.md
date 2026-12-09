@@ -1,23 +1,33 @@
 # SEAL AIR HOCKEY — Luxury Edition
 
-Android-first Godot 4 project. This folder is separate from the existing SEAL X2 education-management website.
+A portrait-first Android air-hockey game built with Godot 4.3. The game lives in this folder and does not replace or modify the SEAL X2 education-management website.
 
-## Current playable prototype
-- Luxury matte black, warm gold and muted team colors.
-- Main menu and four game categories plus Team Battle entry.
-- Clean Play and Challenge Play selections.
-- Touch-controlled paddle and puck physics.
-- Computer opponent and same-phone two-player control.
-- Seven-goal match target.
-- Challenge arena obstacles.
+## Included game systems
 
-## Important build status
-This is the first source-code prototype, not a finished commercial release. The Local Wi-Fi screen currently explains setup but does not yet implement room discovery, synchronized multiplayer, 2v1/2v2 networking, or team paddle ownership. Tournament progression, polished sound assets, replay, profiles, and Android APK export/testing remain future implementation work.
+- Matte black and warm-gold interface with red/blue player sides.
+- Classic Match, Arena Mode, Two Players, Team Battle, Gold Cup tournament, and Practice Arena.
+- Clean Play and Challenge Play with arena barriers.
+- Touch and multi-touch striker control.
+- Computer opponent with Beginner, Advanced, Professional, and Legend levels.
+- Same-device 1v1 and local Team Battle: 2v2 or 2v1.
+- Local Wi-Fi rooms using ENet. The host creates a room; other phones join by the host's local IP on port 24567. The host is authoritative for puck physics and match state.
+- Blue-side network players see a 180-degree rotated table view so their own goal is at the bottom of their display.
+- Adjustable match target, synthesized collision/goal sounds, optional haptic feedback, pause/menu controls.
+- Local player statistics, win streak, Gold Cup count, achievements, and match replay snapshots saved on the device.
+- No paid assets or external game service required.
 
-## Open in Godot
+## Open and run
+
 1. Install Godot 4.3 or newer.
-2. Import this folder's `project.godot`.
-3. Run the project.
-4. For Android, configure the Android SDK and export templates in Godot before exporting an APK.
+2. Import project.godot from this folder.
+3. Run Main.tscn.
 
-No paid assets or services are required for this source prototype.
+## Android export
+
+The Android export preset is named Android. The repository workflow in .github/workflows/seal-air-hockey-android.yml installs Godot, Java, and the Android SDK, validates the project, exports a debug APK, uploads a workflow artifact, and updates the prerelease asset when the workflow succeeds.
+
+The debug APK is for testing and sideloading. It is not a Google Play production-signed release. A Play Store release requires a private release keystore and an AAB export.
+
+## Current verification status
+
+Source files and CI workflows are committed on the main branch. The project has not yet passed a complete Godot import/export run or physical Android-device testing in this workspace. Local Wi-Fi behavior, touch handling across different screen sizes, and replay playback still require end-to-end device testing before calling the game production-ready.
