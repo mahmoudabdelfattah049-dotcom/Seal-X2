@@ -193,15 +193,32 @@ func start_match() -> void:
 	arena.difficulty = difficulty
 	arena.target_score = target_score
 	arena.team_format = team_format
+	arena.sound_enabled = sound_enabled
+	arena.haptics_enabled = haptics_enabled
+	arena.back_requested.connect(_on_arena_back)
 	arena.match_finished.connect(_on_match_finished)
 	_clear()
 	add_child(arena)
 
+func _on_arena_back() -> void:
+	if opponent == "Network":
+		_exit_network_room()
+	elif selected_mode == "Practice":
+		show_practice()
+	else:
+		show_options()
+
 func _on_match_finished(winner: String, red: int, blue: int) -> void:
+	var local_team := 1
+	if opponent == "Network":
+		local_team = NetworkManager.local_slot().x
+	var local_won := winner == ("RED" if local_team == 1 else "BLUE")
+	var goals_for := red if local_team == 1 else blue
+	var goals_against := blue if local_team == 1 else red
 	stats["matches"] += 1
-	stats["goals_for"] += red
-	stats["goals_against"] += blue
-	if winner == "RED":
+	stats["goals_for"] += goals_for
+	stats["goals_against"] += goals_against
+	if local_won:
 		stats["wins"] += 1
 		stats["streak"] += 1
 		stats["best_streak"] = maxi(stats["best_streak"], stats["streak"])
@@ -271,6 +288,9 @@ func _start_practice(challenge: bool) -> void:
 	arena.opponent = "Same Phone"
 	arena.practice_mode = true
 	arena.target_score = 999
+	arena.sound_enabled = sound_enabled
+	arena.haptics_enabled = haptics_enabled
+	arena.back_requested.connect(show_practice)
 	_clear()
 	add_child(arena)
 	var back := Button.new()
@@ -314,6 +334,13 @@ func _join_network_room() -> void:
 		opponent = "Network"
 		show_network_lobby()
 
+func _local_lan_ip() -> String:
+	for address in IP.get_local_addresses():
+		var value := str(address)
+		if value.begins_with("192.168.") or value.begins_with("10.") or value.begins_with("172."):
+			return value
+	return "Check Wi-Fi details on this device"
+
 func _current_network_config() -> Dictionary:
 	return {
 		"mode": selected_mode,
@@ -328,6 +355,8 @@ func show_network_lobby() -> void:
 	var c := _layout("ROOM LOBBY")
 	_label(network_status, 13, gold, c, true)
 	_label("CONNECTED PLAYERS", 12, muted, c)
+	if NetworkManager.is_host:
+		_label("HOST IP: " + _local_lan_ip(), 13, gold, c, true)
 	for player_id in NetworkManager.connected_players.keys():
 		_label(str(player_id) + "  •  " + str(NetworkManager.connected_players[player_id]), 14, cream, c)
 	var needed := 2
@@ -383,6 +412,9 @@ func start_network_match(_broadcast_start: bool) -> void:
 	arena.difficulty = difficulty
 	arena.target_score = target_score
 	arena.team_format = team_format
+	arena.sound_enabled = sound_enabled
+	arena.haptics_enabled = haptics_enabled
+	arena.back_requested.connect(_on_arena_back)
 	arena.match_finished.connect(_on_match_finished)
 	_clear()
 	add_child(arena)
