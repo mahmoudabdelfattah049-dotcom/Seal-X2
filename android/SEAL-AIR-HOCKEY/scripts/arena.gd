@@ -134,8 +134,7 @@ func _setup_paddles() -> void:
 	red_targets.clear()
 	blue_targets.clear()
 	if mode_name == "Team Battle":
-		var count := 2 if team_format == "2v2" else 2
-		for i in count:
+		for i in 2:
 			var offset := -48.0 if i == 0 else 48.0
 			red_paddles.append(Vector2(360 + offset, 0))
 			red_targets.append(Vector2(360 + offset, 0))
@@ -312,11 +311,9 @@ func _update_bonus_pucks(delta: float) -> void:
 				bonus_velocities[i].y = -absf(bonus_velocities[i].y)
 				position.y = board_rect.end.y - PUCK_RADIUS
 		for paddle in red_paddles:
-			_collide_bonus_puck(i, paddle, 1, position)
-			position = bonus_pucks[i]
+			position = _collide_bonus_puck(i, paddle, 1, position)
 		for paddle in blue_paddles:
-			_collide_bonus_puck(i, paddle, -1, position)
-			position = bonus_pucks[i]
+			position = _collide_bonus_puck(i, paddle, -1, position)
 		if play_style == "Challenge Play":
 			for obstacle in obstacles:
 				var rect := Rect2(board_rect.position + obstacle.position * board_rect.size, obstacle.size * board_rect.size)
@@ -330,15 +327,16 @@ func _update_bonus_pucks(delta: float) -> void:
 						position.y = rect.get_center().y + signf(offset.y) * (rect.size.y * 0.5 + PUCK_RADIUS + 1.0)
 		bonus_pucks[i] = position
 
-func _collide_bonus_puck(index: int, paddle: Vector2, team: int, position: Vector2) -> void:
+func _collide_bonus_puck(index: int, paddle: Vector2, team: int, position: Vector2) -> Vector2:
 	var difference := position - paddle
 	if difference.length() < PADDLE_RADIUS + PUCK_RADIUS:
 		var normal := difference.normalized()
 		if normal.length_squared() < 0.01:
 			normal = Vector2.UP if team == 1 else Vector2.DOWN
 		bonus_velocities[index] = bonus_velocities[index].bounce(normal) + normal * 110.0
-		bonus_pucks[index] = paddle + normal * (PADDLE_RADIUS + PUCK_RADIUS + 1.0)
+		position = paddle + normal * (PADDLE_RADIUS + PUCK_RADIUS + 1.0)
 		_play_puck_sound()
+	return position
 
 func _check_goal_or_wall() -> void:
 	var center_x := board_rect.get_center().x
@@ -530,10 +528,18 @@ func _on_network_state_received(state: Dictionary) -> void:
 		return
 	puck = state.get("puck", puck)
 	puck_velocity = state.get("velocity", puck_velocity)
-	red_paddles = state.get("red_paddles", red_paddles)
-	blue_paddles = state.get("blue_paddles", blue_paddles)
-	bonus_pucks = state.get("bonus_pucks", bonus_pucks)
-	bonus_velocities = state.get("bonus_velocities", bonus_velocities)
+	red_paddles.clear()
+	for value in state.get("red_paddles", []):
+		red_paddles.append(value)
+	blue_paddles.clear()
+	for value in state.get("blue_paddles", []):
+		blue_paddles.append(value)
+	bonus_pucks.clear()
+	for value in state.get("bonus_pucks", []):
+		bonus_pucks.append(value)
+	bonus_velocities.clear()
+	for value in state.get("bonus_velocities", []):
+		bonus_velocities.append(value)
 	red_score = int(state.get("red_score", red_score))
 	blue_score = int(state.get("blue_score", blue_score))
 	if bool(state.get("finished", false)) and not finished:
