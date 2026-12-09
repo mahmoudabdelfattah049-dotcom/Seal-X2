@@ -118,6 +118,7 @@ func _setup_action_buttons() -> void:
 	pause_button.offset_bottom = 62
 	pause_button.add_theme_font_size_override("font_size", 15)
 	pause_button.pressed.connect(toggle_pause)
+	pause_button.disabled = opponent == "Network" and not NetworkManager.is_host
 	add_child(pause_button)
 
 func _setup_paddles() -> void:
@@ -179,7 +180,7 @@ func _process(delta: float) -> void:
 	_capture_replay(delta)
 	if opponent == "Network":
 		network_accumulator += delta
-		if network_accumulator >= 0.05:
+		if network_accumulator >= 0.05 or finished:
 			network_accumulator = 0.0
 			_send_network_state()
 	if finished:
