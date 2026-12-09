@@ -26,7 +26,7 @@ jobs:
 
       - name: Run gameplay smoke tests
         working-directory: android/SEAL-AIR-HOCKEY
-        run: godot --headless --path . --script res://tests/smoke_test.gd
+        run: timeout 90s godot --headless --path . --script res://tests/smoke_test.gd
 
       - name: Verify expected game files
         run: |
