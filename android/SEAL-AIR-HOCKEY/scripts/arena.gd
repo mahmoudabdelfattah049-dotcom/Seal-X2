@@ -304,30 +304,33 @@ func _reset_puck(direction: int) -> void:
 func _gui_input(event: InputEvent) -> void:
 	if finished or paused:
 		return
-	var input_position := _to_game_position(event.position) if event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouseButton or event is InputEventMouseMotion else Vector2.ZERO
 	if event is InputEventScreenTouch:
+		var game_pos := _to_game_position(event.position)
 		if event.pressed:
-			var slot := _choose_paddle(input_position)
+			var slot := _choose_paddle(game_pos)
 			if slot.x >= 0:
 				finger_to_paddle[event.index] = slot
-				_set_paddle_target(int(slot.x), int(slot.y), input_position)
+				_set_paddle_target(slot.x, slot.y, game_pos)
 		else:
 			finger_to_paddle.erase(event.index)
 	elif event is InputEventScreenDrag:
+		var game_pos := _to_game_position(event.position)
 		if finger_to_paddle.has(event.index):
 			var slot: Vector2i = finger_to_paddle[event.index]
-			_set_paddle_target(slot.x, slot.y, input_position)
+			_set_paddle_target(slot.x, slot.y, game_pos)
 	elif event is InputEventMouseButton:
+		var game_pos := _to_game_position(event.position)
 		if event.pressed:
-			var slot := _choose_paddle(event.position)
+			var slot := _choose_paddle(game_pos)
 			if slot.x >= 0:
 				finger_to_paddle[-1] = slot
-				_set_paddle_target(slot.x, slot.y, event.position)
+				_set_paddle_target(slot.x, slot.y, game_pos)
 		else:
 			finger_to_paddle.erase(-1)
 	elif event is InputEventMouseMotion and finger_to_paddle.has(-1):
+		var game_pos := _to_game_position(event.position)
 		var slot: Vector2i = finger_to_paddle[-1]
-		_set_paddle_target(slot.x, slot.y, event.position)
+		_set_paddle_target(slot.x, slot.y, game_pos)
 
 func _to_game_position(pos: Vector2) -> Vector2:
 	if rotate_view:
