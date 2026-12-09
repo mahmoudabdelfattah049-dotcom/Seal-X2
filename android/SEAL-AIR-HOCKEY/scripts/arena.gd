@@ -43,6 +43,7 @@ var rally_hits := 0
 var elapsed := 0.0
 var network_accumulator := 0.0
 var network_state_received := false
+var ai_speed := 500.0
 var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -197,6 +198,7 @@ func _update_ai(delta: float) -> void:
 		"Legend":
 			speed = 590.0
 			error = 9.0
+	ai_speed = speed
 	var target_x := puck.x + _rng.randf_range(-error, error)
 	var home_y := board_rect.position.y + 112.0
 	if puck.y < board_rect.get_center().y:
@@ -214,8 +216,9 @@ func _update_ai(delta: float) -> void:
 func _move_paddles(delta: float) -> void:
 	for i in red_paddles.size():
 		red_paddles[i] = red_paddles[i].move_toward(red_targets[i], 740.0 * delta)
+	var blue_speed := ai_speed if opponent == "Computer" or mode_name == "Tournament" else 620.0
 	for i in blue_paddles.size():
-		blue_paddles[i] = blue_paddles[i].move_toward(blue_targets[i], 620.0 * delta)
+		blue_paddles[i] = blue_paddles[i].move_toward(blue_targets[i], blue_speed * delta)
 
 func _update_puck(delta: float) -> void:
 	puck += puck_velocity * delta
@@ -239,10 +242,11 @@ func _update_puck(delta: float) -> void:
 				var from_center := puck - rect.get_center()
 				if absf(from_center.x) > absf(from_center.y):
 					puck_velocity.x = absf(puck_velocity.x) * signf(from_center.x)
+					puck.x = rect.get_center().x + signf(from_center.x) * (rect.size.x * 0.5 + r + 1)
 				else:
 					puck_velocity.y = absf(puck_velocity.y) * signf(from_center.y)
+					puck.y = rect.get_center().y + signf(from_center.y) * (rect.size.y * 0.5 + r + 1)
 				puck_velocity *= 1.04
-				puck = rect.get_center() + Vector2(signf(from_center.x) * (rect.size.x * 0.5 + r + 1), from_center.y)
 
 func _check_goal_or_wall() -> void:
 	var center_x := board_rect.get_center().x
