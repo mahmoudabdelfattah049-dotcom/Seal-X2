@@ -231,7 +231,7 @@ func _on_match_finished(winner: String, red: int, blue: int) -> void:
 		if active_tournament:
 			active_tournament = false
 	_save_data()
-	show_result(winner, red, blue)
+	show_result("RED" if local_won else "BLUE", goals_for, goals_against)
 
 func show_result(winner: String, red: int, blue: int) -> void:
 	var c := _layout("MATCH RESULT")
@@ -293,12 +293,6 @@ func _start_practice(challenge: bool) -> void:
 	arena.back_requested.connect(show_practice)
 	_clear()
 	add_child(arena)
-	var back := Button.new()
-	back.text = "‹  EXIT PRACTICE"
-	back.position = Vector2(18, 16)
-	back.custom_minimum_size = Vector2(150, 46)
-	back.pressed.connect(show_practice)
-	arena.add_child(back)
 
 func show_network_setup() -> void:
 	network_lobby_visible = false
