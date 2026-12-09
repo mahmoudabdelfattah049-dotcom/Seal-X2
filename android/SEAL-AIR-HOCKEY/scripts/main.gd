@@ -329,6 +329,7 @@ func _start_practice(challenge: bool) -> void:
 	arena.haptics_enabled = haptics_enabled
 	arena.visual_theme = visual_theme
 	arena.puck_skin = puck_skin
+	arena.control_sensitivity = control_sensitivity
 	arena.back_requested.connect(show_practice)
 	_clear()
 	add_child(arena)
