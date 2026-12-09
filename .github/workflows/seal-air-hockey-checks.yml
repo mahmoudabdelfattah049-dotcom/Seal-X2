@@ -23,6 +23,10 @@ jobs:
         working-directory: android/SEAL-AIR-HOCKEY
         run: godot --headless --editor --path . --quit
 
+      - name: Run gameplay smoke tests
+        working-directory: android/SEAL-AIR-HOCKEY
+        run: godot --headless --path . --script res://tests/smoke_test.gd
+
       - name: Verify expected game files
         run: |
           test -s android/SEAL-AIR-HOCKEY/project.godot
@@ -32,3 +36,4 @@ jobs:
           test -s android/SEAL-AIR-HOCKEY/scripts/network_manager.gd
           test -s android/SEAL-AIR-HOCKEY/scripts/replay.gd
           test -s android/SEAL-AIR-HOCKEY/export_presets.cfg
+          test -s android/SEAL-AIR-HOCKEY/tests/smoke_test.gd
