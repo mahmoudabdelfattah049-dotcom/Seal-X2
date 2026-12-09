@@ -99,7 +99,7 @@ function exportSubjectPdf(){
  if(!subject){toast("اختر مادة أولاً.",true);return}
  const legacyNames=new Set(["يوسف جمعة أحمد","بسنت محمد محمود","إبراهيم محب","إيمان باهي","إبراهيم حمادة","نوران محمد سليمان","دعاء تامر إبراهيم","إيمان محمود إبراهيم","يوسف محمود عبد الحق","أمنية محمد السيد","نسمة أحمد الخولي","مايكل طارق","أوسام رائد عبده","أحمد حمادة غريب","أحمد تامر","جنى أحمد محمد السيد","محمد سامح شحاته","حمدي محمد حمدي","ريموت عوض"].map(normalize));
  const isFrench=normalize(subject.name).includes("فرنسا");
- const rows=allActiveEnrollments().filter(e=>e.subject_id===selectedPdfSubject).map(e=>{
+ const rows=enrollments.filter(e=>e.subject_id===selectedPdfSubject&&students.some(x=>x.id===e.student_id)).map(e=>{
   const student=students.find(x=>x.id===e.student_id);if(!student)return null;
   const history=payments.filter(p=>p.student_id===e.student_id&&p.subject_id===e.subject_id).sort((a,b)=>String(a.period_month).localeCompare(String(b.period_month))||String(a.paid_at).localeCompare(String(b.paid_at)));
   const total=history.reduce((sum,p)=>sum+Number(p.amount||0),0),fee=Number(e.monthly_fee||0);
@@ -114,16 +114,16 @@ function exportSubjectPdf(){
   const active=!!end&&end>=today;
   const monthTotals={};
   history.forEach(p=>{const key=String(p.period_month||"").slice(0,7)||"غير محدد";monthTotals[key]=(monthTotals[key]||0)+Number(p.amount||0)});
-  return {name:student.full_name,phone:student.phone||"—",group:student.whatsapp_group?"داخل جروب واتساب":"غير موجود بالجروب",fee,total,subscriptionPaid,halfUnits,end,active,nov,special,history,monthTotals};
+  return {name:student.full_name,phone:student.phone||"—",group:student.whatsapp_group?"داخل جروب واتساب":"غير موجود بالجروب",studentStatus:student.status||"—",enrollmentStatus:e.status||"—",fee,total,subscriptionPaid,halfUnits,end,active,nov,special,history,monthTotals};
  }).filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name,"ar"));
  const legacy=rows.filter(r=>r.special),regular=rows.filter(r=>!r.special);
  const total=rows.reduce((a,r)=>a+r.total,0),activeCount=rows.filter(r=>r.active).length,paidCount=rows.filter(r=>r.total>0).length;
  const fmtDate=d=>d?d.toLocaleDateString("ar-EG",{day:"numeric",month:"long",year:"numeric"}):"—";
  const fmtDuration=n=>n?((n/2)%1===0?(n/2)+" شهر":(n/2)+" شهر"):"غير مدفوع";
  const startText=r=>!r.history.length?"لا توجد دفعات":(r.special?"15 نوفمبر 2026":(isFrench?"1 ديسمبر 2026":(r.history[0]?.note?.includes("بداية من 1 ديسمبر")?"1 ديسمبر 2026":"15 نوفمبر 2026")));
- const makeRows=(list,offset)=>list.map((r,i)=>'<tr><td class="num">'+(offset+i+1)+'</td><td class="student">'+esc(r.name)+'</td><td>'+esc(r.phone)+'</td><td>'+esc(r.group)+'</td><td>'+money(r.fee)+' ج</td><td>'+startText(r)+'</td><td>'+money(r.total)+' ج</td><td>'+fmtDuration(r.halfUnits)+'</td><td>'+fmtDate(r.end)+'</td><td><span class="state '+(r.active?"ok":"warn")+'">'+(r.active?"ساري":"يحتاج مراجعة/تجديد")+'</span></td></tr>').join("");
- const headers='<thead><tr><th>م</th><th>اسم الطالب</th><th>الهاتف</th><th>الجروب</th><th>الاشتراك الشهري</th><th>بداية الدورة</th><th>إجمالي المدفوع</th><th>المدة المغطاة</th><th>مدفوع حتى</th><th>الحالة</th></tr></thead>';
- const cohortTable=(title,desc,list,offset)=>'<section class="cohort"><h2>'+title+'</h2><p>'+desc+'</p><table>'+headers+'<tbody>'+(makeRows(list,offset)||'<tr><td colspan="10">لا توجد أسماء في هذا القسم.</td></tr>')+'</tbody></table></section>';
+ const makeRows=(list,offset)=>list.map((r,i)=>'<tr><td class="num">'+(offset+i+1)+'</td><td class="student">'+esc(r.name)+'</td><td>'+esc(r.phone)+'</td><td>'+esc(r.group)+'</td><td>'+esc(r.studentStatus)+' / '+esc(r.enrollmentStatus)+'</td><td>'+money(r.fee)+' ج</td><td>'+startText(r)+'</td><td>'+money(r.total)+' ج</td><td>'+fmtDuration(r.halfUnits)+'</td><td>'+fmtDate(r.end)+'</td><td><span class="state '+(r.active?"ok":"warn")+'">'+(r.active?"ساري":"يحتاج مراجعة/تجديد")+'</span></td></tr>').join("");
+ const headers='<thead><tr><th>م</th><th>اسم الطالب</th><th>الهاتف</th><th>الجروب</th><th>حالة الطالب/الاشتراك</th><th>الاشتراك الشهري</th><th>بداية الدورة</th><th>إجمالي المدفوع</th><th>المدة المغطاة</th><th>مدفوع حتى</th><th>الحالة</th></tr></thead>';
+ const cohortTable=(title,desc,list,offset)=>'<section class="cohort"><h2>'+title+'</h2><p>'+desc+'</p><table>'+headers+'<tbody>'+(makeRows(list,offset)||'<tr><td colspan="11">لا توجد أسماء في هذا القسم.</td></tr>')+'</tbody></table></section>';
  const ledger=rows.flatMap(r=>r.history.map(p=>({name:r.name,period:p.period_month||"—",amount:Number(p.amount||0),date:p.paid_at,note:p.note||"—"}))).sort((a,b)=>String(a.period).localeCompare(String(b.period))||String(a.name).localeCompare(String(b.name),"ar"));
  const ledgerHtml='<section class="cohort"><h2>سجل كل الدفعات المسجلة</h2><p>تفاصيل الدفعات كما هي محفوظة في النظام، دون تعديل أي سجل.</p><table><thead><tr><th>م</th><th>اسم الطالب</th><th>شهر الحساب</th><th>المبلغ</th><th>تاريخ التسجيل</th><th>ملاحظة</th></tr></thead><tbody>'+(ledger.map((p,i)=>'<tr><td>'+ (i+1)+'</td><td class="student">'+esc(p.name)+'</td><td>'+esc(p.period)+'</td><td>'+money(p.amount)+' ج</td><td>'+ (p.date?new Date(p.date).toLocaleDateString("ar-EG"):"—")+'</td><td>'+esc(p.note)+'</td></tr>').join("")||'<tr><td colspan="6">لا توجد دفعات مسجلة.</td></tr>')+'</tbody></table></section>';
  const w=window.open("","_blank");
