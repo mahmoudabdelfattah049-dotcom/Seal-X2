@@ -322,59 +322,59 @@ func _update_challenge_event(delta: float) -> void:
 
 func _update_bonus_pucks(delta: float) -> void:
 	for i in bonus_pucks.size():
-		var position := bonus_pucks[i] + bonus_velocities[i] * delta
+		var bonus_position := bonus_pucks[i] + bonus_velocities[i] * delta
 		bonus_velocities[i] = bonus_velocities[i].move_toward(Vector2.ZERO, 1.0 * delta).limit_length(1100.0)
-		if position.x < board_rect.position.x + PUCK_RADIUS or position.x > board_rect.end.x - PUCK_RADIUS:
+		if bonus_position.x < board_rect.position.x + PUCK_RADIUS or bonus_position.x > board_rect.end.x - PUCK_RADIUS:
 			bonus_velocities[i].x *= -1.0
-			position.x = clampf(position.x, board_rect.position.x + PUCK_RADIUS, board_rect.end.x - PUCK_RADIUS)
+			bonus_position.x = clampf(bonus_position.x, board_rect.position.x + PUCK_RADIUS, board_rect.end.x - PUCK_RADIUS)
 		var center_x := board_rect.get_center().x
-		if position.y < board_rect.position.y + PUCK_RADIUS:
-			if absf(position.x - center_x) < 76.0:
+		if bonus_position.y < board_rect.position.y + PUCK_RADIUS:
+			if absf(bonus_position.x - center_x) < 76.0:
 				red_score += 1
 				_play_goal_sound()
 				_on_goal()
-				position = board_rect.get_center() + Vector2(40, 0)
+				bonus_position = board_rect.get_center() + Vector2(40, 0)
 				bonus_velocities[i] = Vector2(_rng.randf_range(-170, 170), 340)
 			else:
 				bonus_velocities[i].y = absf(bonus_velocities[i].y)
-				position.y = board_rect.position.y + PUCK_RADIUS
-		elif position.y > board_rect.end.y - PUCK_RADIUS:
+				bonus_position.y = board_rect.position.y + PUCK_RADIUS
+		elif bonus_position.y > board_rect.end.y - PUCK_RADIUS:
 			if absf(position.x - center_x) < 76.0:
 				blue_score += 1
 				_play_goal_sound()
 				_on_goal()
-				position = board_rect.get_center() + Vector2(-40, 0)
+				bonus_position = board_rect.get_center() + Vector2(-40, 0)
 				bonus_velocities[i] = Vector2(_rng.randf_range(-170, 170), -340)
 			else:
 				bonus_velocities[i].y = -absf(bonus_velocities[i].y)
-				position.y = board_rect.end.y - PUCK_RADIUS
+				bonus_position.y = board_rect.end.y - PUCK_RADIUS
 		for paddle in red_paddles:
-			position = _collide_bonus_puck(i, paddle, 1, position)
+			bonus_position = _collide_bonus_puck(i, paddle, 1, bonus_position)
 		for paddle in blue_paddles:
-			position = _collide_bonus_puck(i, paddle, -1, position)
+			bonus_position = _collide_bonus_puck(i, paddle, -1, bonus_position)
 		if play_style == "Challenge Play":
 			for obstacle in obstacles:
 				var rect := Rect2(board_rect.position + obstacle.position * board_rect.size, obstacle.size * board_rect.size)
-				if rect.grow(PUCK_RADIUS).has_point(position):
-					var offset := position - rect.get_center()
+				if rect.grow(PUCK_RADIUS).has_point(bonus_position):
+					var offset := bonus_position - rect.get_center()
 					if absf(offset.x) > absf(offset.y):
 						bonus_velocities[i].x *= -1.0
-						position.x = rect.get_center().x + signf(offset.x) * (rect.size.x * 0.5 + PUCK_RADIUS + 1.0)
+						bonus_position.x = rect.get_center().x + signf(offset.x) * (rect.size.x * 0.5 + PUCK_RADIUS + 1.0)
 					else:
 						bonus_velocities[i].y *= -1.0
-						position.y = rect.get_center().y + signf(offset.y) * (rect.size.y * 0.5 + PUCK_RADIUS + 1.0)
-		bonus_pucks[i] = position
+						bonus_position.y = rect.get_center().y + signf(offset.y) * (rect.size.y * 0.5 + PUCK_RADIUS + 1.0)
+		bonus_pucks[i] = bonus_position
 
-func _collide_bonus_puck(index: int, paddle: Vector2, team: int, position: Vector2) -> Vector2:
-	var difference := position - paddle
+func _collide_bonus_puck(index: int, paddle: Vector2, team: int, puck_position: Vector2) -> Vector2:
+	var difference := puck_position - paddle
 	if difference.length() < PADDLE_RADIUS + PUCK_RADIUS:
 		var normal := difference.normalized()
 		if normal.length_squared() < 0.01:
 			normal = Vector2.UP if team == 1 else Vector2.DOWN
 		bonus_velocities[index] = bonus_velocities[index].bounce(normal) + normal * 110.0
-		position = paddle + normal * (PADDLE_RADIUS + PUCK_RADIUS + 1.0)
+		puck_position = paddle + normal * (PADDLE_RADIUS + PUCK_RADIUS + 1.0)
 		_play_puck_sound()
-	return position
+	return puck_position
 
 func _check_goal_or_wall() -> void:
 	var center_x := board_rect.get_center().x
@@ -537,13 +537,13 @@ func _emit_match_result() -> void:
 	})
 	match_finished.emit("RED" if red_score > blue_score else "BLUE", red_score, blue_score, replay_frames.duplicate(true))
 
-func _on_remote_input_received(peer_id: int, team: int, paddle_index: int, position: Vector2) -> void:
+func _on_remote_input_received(peer_id: int, team: int, paddle_index: int, input_position: Vector2) -> void:
 	if opponent != "Network" or not NetworkManager.is_host:
 		return
 	var slot: Vector2i = NetworkManager.slot_for_peer(peer_id)
 	if slot.x != team or slot.y != paddle_index:
 		return
-	_set_paddle_target(team, paddle_index, position)
+	_set_paddle_target(team, paddle_index, input_position)
 
 func _send_network_state() -> void:
 	if not NetworkManager.is_host:
