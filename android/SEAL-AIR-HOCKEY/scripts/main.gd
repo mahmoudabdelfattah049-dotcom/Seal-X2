@@ -334,6 +334,7 @@ func _start_practice(challenge: bool) -> void:
 	arena.haptics_enabled = haptics_enabled
 	arena.visual_theme = visual_theme
 	arena.puck_skin = puck_skin
+	arena.paddle_skin = paddle_skin
 	arena.control_sensitivity = control_sensitivity
 	arena.back_requested.connect(show_practice)
 	_clear()
@@ -461,6 +462,7 @@ func start_network_match(broadcast_start: bool) -> void:
 	arena.haptics_enabled = haptics_enabled
 	arena.visual_theme = visual_theme
 	arena.puck_skin = puck_skin
+	arena.paddle_skin = paddle_skin
 	arena.control_sensitivity = control_sensitivity
 	arena.back_requested.connect(_on_arena_back)
 	arena.match_finished.connect(_on_match_finished)
