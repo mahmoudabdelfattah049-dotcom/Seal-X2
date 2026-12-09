@@ -3,6 +3,9 @@ name: SEAL AIR HOCKEY Android
 on:
   push:
     branches: [main]
+    paths:
+      - "android/SEAL-AIR-HOCKEY/**"
+      - ".github/workflows/seal-air-hockey-android.yml"
   workflow_dispatch:
 
 concurrency:
@@ -15,7 +18,7 @@ permissions:
 jobs:
   build-android:
     runs-on: ubuntu-22.04
-    timeout-minutes: 10
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -80,12 +83,19 @@ jobs:
         working-directory: android/SEAL-AIR-HOCKEY
         run: godot --headless --editor --path . --quit
 
+      - name: Launch game scene headlessly
+        working-directory: android/SEAL-AIR-HOCKEY
+        run: godot --headless --path . --quit-after 10
+
       - name: Export Android APK
         working-directory: android/SEAL-AIR-HOCKEY
         run: |
           mkdir -p build
           godot --headless --verbose --path . --export-debug "Android" build/SEAL-AIR-HOCKEY.apk
           test -s build/SEAL-AIR-HOCKEY.apk
+          unzip -t build/SEAL-AIR-HOCKEY.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose build/SEAL-AIR-HOCKEY.apk
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging build/SEAL-AIR-HOCKEY.apk | grep -F "package: name='com.seal.airhockey'"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
