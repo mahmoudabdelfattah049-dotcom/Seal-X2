@@ -13,6 +13,8 @@ var frame_clock := 0.0
 var frame_duration := 0.08
 var playing := true
 var board_rect := Rect2()
+var visual_theme := "Royal Gold"
+var puck_skin := "Pearl"
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -47,12 +49,40 @@ func _process(delta: float) -> void:
 		frame_index = (frame_index + 1) % frames.size()
 	queue_redraw()
 
+func _accent_color() -> Color:
+	match visual_theme:
+		"Platinum":
+			return Color("#BFC7D2")
+		"Copper":
+			return Color("#C78358")
+		_:
+			return GOLD
+
+func _table_color() -> Color:
+	match visual_theme:
+		"Platinum":
+			return Color("#12171D")
+		"Copper":
+			return Color("#191310")
+		_:
+			return Color("#111416")
+
+func _puck_color() -> Color:
+	match puck_skin:
+		"Amber":
+			return Color("#D8A64D")
+		"Onyx":
+			return Color("#8B98A5")
+		_:
+			return CREAM
+
 func _draw() -> void:
+	var accent := _accent_color()
 	var size := get_viewport_rect().size
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#090B0D"))
-	draw_string(ThemeDB.fallback_font, Vector2(0, 86), "MATCH REPLAY", HORIZONTAL_ALIGNMENT_CENTER, size.x, 20, GOLD)
-	draw_rect(board_rect, Color("#111416"), true)
-	draw_rect(board_rect, GOLD, false, 3)
+	draw_string(ThemeDB.fallback_font, Vector2(0, 86), "MATCH REPLAY", HORIZONTAL_ALIGNMENT_CENTER, size.x, 20, accent)
+	draw_rect(board_rect, _table_color(), true)
+	draw_rect(board_rect, accent, false, 3)
 	var mid := board_rect.get_center()
 	draw_line(Vector2(board_rect.position.x, mid.y), Vector2(board_rect.end.x, mid.y), Color("#756346"), 2)
 	draw_arc(mid, 55, 0, TAU, 64, Color("#756346"), 2)
@@ -67,12 +97,12 @@ func _draw() -> void:
 	for position in red_list:
 		_draw_paddle(position, RED)
 	for bonus_position in frame.get("bonus_pucks", []):
-		draw_circle(bonus_position, 14, Color("#D8B36A"))
-		draw_circle(bonus_position, 7, Color("#F5E4BD"))
+		draw_circle(bonus_position, 14, _puck_color().darkened(0.12))
+		draw_circle(bonus_position, 7, CREAM)
 	var puck: Vector2 = frame.get("puck", mid)
-	draw_circle(puck, 14, CREAM)
-	draw_circle(puck, 8, Color("#B6A78F"))
-	draw_string(ThemeDB.fallback_font, Vector2(0, size.y - 32), "FRAME " + str(frame_index + 1) + " / " + str(frames.size()), HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, GOLD)
+	draw_circle(puck, 14, _puck_color())
+	draw_circle(puck, 8, _puck_color().lightened(0.18))
+	draw_string(ThemeDB.fallback_font, Vector2(0, size.y - 32), "FRAME " + str(frame_index + 1) + " / " + str(frames.size()), HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, accent)
 
 func _draw_paddle(position: Vector2, color: Color) -> void:
 	draw_circle(position, 27, color.darkened(0.35))
