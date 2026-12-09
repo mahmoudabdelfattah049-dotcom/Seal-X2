@@ -24,7 +24,7 @@ A portrait-first Android air-hockey game built with Godot 4.3. The game lives in
 
 ## Android export
 
-The Android export preset is named Android. The repository workflow in .github/workflows/seal-air-hockey-android.yml installs Godot, Java, and the Android SDK, validates the project, exports a debug APK, uploads a workflow artifact, and updates the prerelease asset when the workflow succeeds.
+The Android export preset is named Android. The repository workflow in .github/workflows/seal-air-hockey-android.yml installs Godot, Java, and the Android SDK, validates and launches the project, runs gameplay smoke tests, verifies the APK archive/signature/package ID, and exports a debug APK, uploads a workflow artifact, and updates the prerelease asset when the workflow succeeds.
 
 The debug APK is for testing and sideloading. It is not a Google Play production-signed release. A Play Store release requires a private release keystore and an AAB export.
 
