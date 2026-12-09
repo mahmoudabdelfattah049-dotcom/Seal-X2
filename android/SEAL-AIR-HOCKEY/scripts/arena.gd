@@ -21,6 +21,8 @@ var team_format := "2v2"
 var practice_mode := false
 var sound_enabled := true
 var haptics_enabled := true
+var visual_theme := "Royal Gold"
+var puck_skin := "Pearl"
 var puck_player: AudioStreamPlayer
 var goal_player: AudioStreamPlayer
 var pause_button: Button
@@ -70,6 +72,33 @@ func _ready() -> void:
 		_setup_obstacles()
 		_setup_bonus_puck()
 	queue_redraw()
+
+func _accent_color() -> Color:
+	match visual_theme:
+		"Platinum":
+			return Color("#BFC7D2")
+		"Copper":
+			return Color("#C78358")
+		_:
+			return GOLD
+
+func _table_color() -> Color:
+	match visual_theme:
+		"Platinum":
+			return Color("#12171D")
+		"Copper":
+			return Color("#191310")
+		_:
+			return TABLE
+
+func _puck_color() -> Color:
+	match puck_skin:
+		"Amber":
+			return Color("#D8A64D")
+		"Onyx":
+			return Color("#8B98A5")
+		_:
+			return CREAM
 
 func _setup_audio() -> void:
 	puck_player = AudioStreamPlayer.new()
@@ -558,13 +587,14 @@ func _on_network_state_received(state: Dictionary) -> void:
 
 func _draw() -> void:
 	var s := get_viewport_rect().size
+	var accent := _accent_color()
 	draw_rect(Rect2(Vector2.ZERO, s), Color("#090B0D"))
 	if rotate_view:
 		draw_set_transform(Vector2(s.x, s.y), PI)
-	draw_string(ThemeDB.fallback_font, Vector2(22, 76), mode_name.to_upper() + "  •  " + play_style.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, s.x - 44, 13, GOLD)
+	draw_string(ThemeDB.fallback_font, Vector2(22, 76), mode_name.to_upper() + "  •  " + play_style.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, s.x - 44, 13, accent)
 	draw_string(ThemeDB.fallback_font, Vector2(0, 105), str(blue_score) + "     —     " + str(red_score), HORIZONTAL_ALIGNMENT_CENTER, s.x, 25, CREAM)
-	draw_rect(board_rect, TABLE, true, 18)
-	draw_rect(board_rect, GOLD, false, 3)
+	draw_rect(board_rect, _table_color(), true, 18)
+	draw_rect(board_rect, accent, false, 3)
 	var mid := board_rect.get_center()
 	draw_line(Vector2(board_rect.position.x, mid.y), Vector2(board_rect.end.x, mid.y), LINE, 2)
 	draw_arc(mid, 55, 0, TAU, 64, LINE, 2)
@@ -574,23 +604,23 @@ func _draw() -> void:
 		for obstacle in obstacles:
 			var rect := Rect2(board_rect.position + obstacle.position * board_rect.size, obstacle.size * board_rect.size)
 			draw_rect(rect, Color("#3B3429"), true, 6)
-			draw_rect(rect, GOLD, false, 2)
+			draw_rect(rect, accent, false, 2)
 	for p in blue_paddles:
 		_draw_paddle(p, BLUE)
 	for p in red_paddles:
 		_draw_paddle(p, RED)
 	for extra_puck in bonus_pucks:
-		draw_circle(extra_puck, PUCK_RADIUS, Color("#D8B36A"))
-		draw_circle(extra_puck, 7, Color("#F5E4BD"))
-	draw_circle(puck, PUCK_RADIUS, CREAM)
-	draw_circle(puck, 8, Color("#B6A78F"))
+		draw_circle(extra_puck, PUCK_RADIUS, _puck_color().darkened(0.12))
+		draw_circle(extra_puck, 7, CREAM)
+	draw_circle(puck, PUCK_RADIUS, _puck_color())
+	draw_circle(puck, 8, _puck_color().lightened(0.18))
 	if event_remaining > 0.0:
-		draw_string(ThemeDB.fallback_font, Vector2(0, board_rect.end.y + 25), "SPEED SURGE  •  " + str(ceili(event_remaining)) + "s", HORIZONTAL_ALIGNMENT_CENTER, s.x, 14, GOLD)
+		draw_string(ThemeDB.fallback_font, Vector2(0, board_rect.end.y + 25), "SPEED SURGE  •  " + str(ceili(event_remaining)) + "s", HORIZONTAL_ALIGNMENT_CENTER, s.x, 14, accent)
 	elif practice_mode:
 		draw_string(ThemeDB.fallback_font, Vector2(0, board_rect.end.y + 25), "PRACTICE  •  DRAG YOUR STRIKER", HORIZONTAL_ALIGNMENT_CENTER, s.x, 14, GOLD)
 	if paused or finished:
 		draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, 0.72))
-		draw_string(ThemeDB.fallback_font, Vector2(0, mid.y), "MATCH FINISHED" if finished else "PAUSED", HORIZONTAL_ALIGNMENT_CENTER, s.x, 30, GOLD)
+		draw_string(ThemeDB.fallback_font, Vector2(0, mid.y), "MATCH FINISHED" if finished else "PAUSED", HORIZONTAL_ALIGNMENT_CENTER, s.x, 30, accent)
 	if rotate_view:
 		draw_set_transform(Vector2.ZERO, 0.0)
 
