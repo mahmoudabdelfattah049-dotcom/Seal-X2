@@ -27,7 +27,8 @@ class LocalMessageStore(context: Context) :
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) db.execSQL("ALTER TABLE cached_messages ADD COLUMN deleted_at TEXT")
-        if (oldVersion < 3) db.execSQL("ALTER TABLE cached_messages ADD COLUMN edited_at TEXT")\n        if (oldVersion < 4) db.execSQL("ALTER TABLE cached_messages ADD COLUMN reply_to TEXT")
+        if (oldVersion < 3) db.execSQL("ALTER TABLE cached_messages ADD COLUMN edited_at TEXT")
+        if (oldVersion < 4) db.execSQL("ALTER TABLE cached_messages ADD COLUMN reply_to TEXT")
     }
 
     @Synchronized
