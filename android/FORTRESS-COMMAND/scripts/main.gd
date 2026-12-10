@@ -98,8 +98,13 @@ func _build_interface() -> void:
 	map_view.cell_pressed.connect(_on_map_cell_pressed)
 	root.add_child(map_view)
 
+	var economy_scroll := ScrollContainer.new()
+	economy_scroll.custom_minimum_size.y = 48
+	economy_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	economy_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(economy_scroll)
 	var economy_bar := HBoxContainer.new()
-	root.add_child(economy_bar)
+	economy_scroll.add_child(economy_bar)
 	_add_button(economy_bar, "MINE $220", func(): _select_build("mine"))
 	_add_button(economy_bar, "HIRE $100", _buy_worker)
 	_add_button(economy_bar, "TOWER $180", func(): _select_build("tower"))
