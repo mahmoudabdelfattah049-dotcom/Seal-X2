@@ -49,6 +49,7 @@ var duration_select: OptionButton
 var start_button: Button
 var action_button: Button
 var sector_nodes: Array[Node3D] = []
+var solid_rects: Array[Rect2] = []
 var safe_rings: Array[MeshInstance3D] = []
 var body_positions: Array[Vector3] = []
 var body_nodes: Array[Node3D] = []
@@ -119,8 +120,18 @@ func _server_tick(delta: float) -> void:
 		var direction: Vector2 = state.input
 		if round_running and not meeting_active and direction.length() > 0.01:
 			var p: Vector3 = state.position
-			p.x += direction.x * MOVE_SPEED * delta
-			p.z += direction.y * MOVE_SPEED * delta
+			var step := direction * MOVE_SPEED * delta
+			var next_position := p + Vector3(step.x, 0.0, step.y)
+			if not _position_blocked(next_position):
+				p = next_position
+			else:
+				# Allow sliding along walls instead of stopping all movement.
+				var x_position := Vector3(p.x + step.x, p.y, p.z)
+				var z_position := Vector3(p.x, p.y, p.z + step.y)
+				if not _position_blocked(x_position):
+					p.x = x_position.x
+				if not _position_blocked(z_position):
+					p.z = z_position.z
 			p.x = clampf(p.x, -21.0, 21.0)
 			p.z = clampf(p.z, -21.0, 21.0)
 			state.position = p
@@ -178,21 +189,21 @@ func _build_world() -> void:
 		_make_box(wing, Vector3(0, -0.02, 0), Vector3(13.2, 0.14, 13.2), Color("#192b3b"))
 		_make_box(wing, Vector3(0, 0.08, 0), Vector3(10.5, 0.08, 10.5), Color("#24394a"))
 		# Perimeter walls, leaving the inward-facing gate open.
-		_make_box(wing, Vector3(0, 1.45, -6.35), Vector3(13.2, 2.9, 0.32), Color("#33495b"))
-		_make_box(wing, Vector3(-6.35, 1.45, 0), Vector3(0.32, 2.9, 13.2), Color("#33495b"))
-		_make_box(wing, Vector3(6.35, 1.45, 0), Vector3(0.32, 2.9, 13.2), Color("#33495b"))
+		_make_wall(wing, Vector3(0, 1.45, -6.35), Vector3(13.2, 2.9, 0.32), Color("#33495b"))
+		_make_wall(wing, Vector3(-6.35, 1.45, 0), Vector3(0.32, 2.9, 13.2), Color("#33495b"))
+		_make_wall(wing, Vector3(6.35, 1.45, 0), Vector3(0.32, 2.9, 13.2), Color("#33495b"))
 		if i == 0:
-			_make_box(wing, Vector3(-3.35, 1.45, 6.35), Vector3(5.3, 2.9, 0.32), Color("#33495b"))
-			_make_box(wing, Vector3(3.35, 1.45, 6.35), Vector3(5.3, 2.9, 0.32), Color("#33495b"))
+			_make_wall(wing, Vector3(-3.35, 1.45, 6.35), Vector3(5.3, 2.9, 0.32), Color("#33495b"))
+			_make_wall(wing, Vector3(3.35, 1.45, 6.35), Vector3(5.3, 2.9, 0.32), Color("#33495b"))
 		elif i == 1:
-			_make_box(wing, Vector3(-6.35, 1.45, -3.35), Vector3(0.32, 2.9, 5.3), Color("#33495b"))
-			_make_box(wing, Vector3(-6.35, 1.45, 3.35), Vector3(0.32, 2.9, 5.3), Color("#33495b"))
+			_make_wall(wing, Vector3(-6.35, 1.45, -3.35), Vector3(0.32, 2.9, 5.3), Color("#33495b"))
+			_make_wall(wing, Vector3(-6.35, 1.45, 3.35), Vector3(0.32, 2.9, 5.3), Color("#33495b"))
 		elif i == 2:
-			_make_box(wing, Vector3(-3.35, 1.45, -6.35), Vector3(5.3, 2.9, 0.32), Color("#33495b"))
-			_make_box(wing, Vector3(3.35, 1.45, -6.35), Vector3(5.3, 2.9, 0.32), Color("#33495b"))
+			_make_wall(wing, Vector3(-3.35, 1.45, -6.35), Vector3(5.3, 2.9, 0.32), Color("#33495b"))
+			_make_wall(wing, Vector3(3.35, 1.45, -6.35), Vector3(5.3, 2.9, 0.32), Color("#33495b"))
 		else:
-			_make_box(wing, Vector3(6.35, 1.45, -3.35), Vector3(0.32, 2.9, 5.3), Color("#33495b"))
-			_make_box(wing, Vector3(6.35, 1.45, 3.35), Vector3(0.32, 2.9, 5.3), Color("#33495b"))
+			_make_wall(wing, Vector3(6.35, 1.45, -3.35), Vector3(0.32, 2.9, 5.3), Color("#33495b"))
+			_make_wall(wing, Vector3(6.35, 1.45, 3.35), Vector3(0.32, 2.9, 5.3), Color("#33495b"))
 		# Sector-specific equipment islands and luminous consoles.
 		_make_box(wing, Vector3(-3.4, 0.65, -2.8), Vector3(2.1, 1.3, 2.1), Color("#344b5d"))
 		_make_box(wing, Vector3(3.4, 0.65, 2.8), Vector3(2.1, 1.3, 2.1), Color("#344b5d"))
@@ -281,6 +292,21 @@ func _build_sector_props(wing: Node3D, sector: int) -> void:
 				_make_box(wing, Vector3(x, 0.65, -2.5), Vector3(2.0, 1.2, 2.0), Color("#526a63"))
 				_make_box(wing, Vector3(x, 1.85, -2.5), Vector3(1.55, 1.15, 1.55), Color("#687b70"))
 				_make_box(wing, Vector3(x, 0.65, 2.5), Vector3(1.65, 1.2, 1.65), Color("#455e58"))
+
+func _position_blocked(position: Vector3) -> bool:
+	var point := Vector2(position.x, position.z)
+	for obstacle in solid_rects:
+		if obstacle.grow(0.3).has_point(point):
+			return true
+	return false
+
+func _make_wall(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> void:
+	_make_box(parent, pos, size, color)
+	var world_pos := parent.global_position + pos
+	solid_rects.append(Rect2(
+		Vector2(world_pos.x - size.x * 0.5, world_pos.z - size.z * 0.5),
+		Vector2(size.x, size.z)
+	))
 
 func _make_box(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> void:
 	var mesh := MeshInstance3D.new()
