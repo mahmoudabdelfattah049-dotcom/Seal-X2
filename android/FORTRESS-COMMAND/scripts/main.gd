@@ -39,8 +39,8 @@ var base_hp := 2000
 var enemies: Array[Dictionary] = []
 var structures: Array[Dictionary] = []
 var friendly_units: Array[Dictionary] = []
-var selected_build := "tower"
-var selected_unit := "recruit"
+var selected_build := ""
+var selected_unit := ""
 var command_stance := "defend"
 var income_clock := 0.0
 var wave_active := false
@@ -132,7 +132,7 @@ func _build_interface() -> void:
 
 	var footer := HBoxContainer.new()
 	root.add_child(footer)
-	message_label = _make_label("Choose a unit or building, then tap an empty tile.", 13)
+	message_label = _make_label("Select a building or unit, then tap the map.", 13)
 	message_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(message_label)
 	_add_button(footer, "NEXT WAVE", func(): _start_wave())
@@ -204,7 +204,7 @@ func _update_unit_combat(delta: float) -> void:
 			var closest := 999.0
 			for j in range(enemies.size()):
 				var enemy_position := 1.0 - float(enemies[j].get("progress", 0.0))
-				var distance := absf(float(unit.progress) - enemy_position)
+				var distance := absf(float(unit.progress) - enemy_position) + absf(float(unit.get("lane", 0.5)) - float(enemies[j].get("lane", 0.5))) * 0.35
 				if distance <= float(unit.range) and distance < closest:
 					closest = distance
 					target_index = j
