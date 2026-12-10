@@ -380,8 +380,15 @@ func _update_enemy_combat(delta: float) -> void:
 			building.hp = float(building.hp) - maxf(1.0, float(enemy.get("damage", 10)) * 0.65)
 			if building.hp <= 0.0:
 				if building.kind == "mine":
-					mines = maxi(0, mines - 1)
-					workers = 0
+					if network_match_active and NetworkManager.is_host:
+						var mine_owner := int(building.get("owner_id", local_player_id))
+						if player_economy.has(mine_owner):
+							var mine_data: Dictionary = player_economy[mine_owner]
+							mine_data.mine_hp = 0.0
+							player_economy[mine_owner] = mine_data
+					else:
+						mines = maxi(0, mines - 1)
+						workers = 0
 				structures.remove_at(target_building)
 				message_label.text = "%s was destroyed!" % BUILDINGS.get(building.kind, {"name":"Building"}).name
 			else:
@@ -408,6 +415,14 @@ func _damage_base(raw_damage: int) -> void:
 	var reduction := minf(0.85, float(wall_count) * 0.08 + float(wall_level - 1) * 0.01)
 	var final_damage := maxi(1, int(ceil(float(raw_damage) * (1.0 - reduction))))
 	base_hp = maxi(0, base_hp - final_damage)
+	if network_match_active and NetworkManager.is_host and player_economy.has(local_player_id):
+		var economy: Dictionary = player_economy[local_player_id]
+		economy.base_hp = base_hp
+		player_economy[local_player_id] = economy
+		var own_team := int(economy.team)
+		team_base_hp[own_team] = base_hp
+		if base_hp <= 0:
+			team_eliminated[own_team] = true
 
 func _damage_enemy(index: int, amount: float) -> void:
 	if index < 0 or index >= enemies.size():
@@ -675,7 +690,7 @@ func _update_hud() -> void:
 		var own_team := int(local_data.get("team", 1))
 		wall_level = int(team_wall_levels.get(own_team, 1))
 		stage_label.text = ("PVP" if mode == "PVP" else "VS CPU • STAGE %d" % stage) + " • TEAM %d • WALL %d/25" % [own_team, wall_level]
-		base_label.text = "TEAM BASE %d/2000" % int(team_base_hp.get(own_team, 2000))
+		base_label.text = ("TEAM BASE %d/2000" % int(team_base_hp.get(own_team, 2000))) if mode == "PVP" else ("BASE %d/2000" % base_hp)
 	else:
 		stage_label.text = "STAGE %d%s • WALL %d/25" % [stage, " BOSS" if stage % 10 == 0 else "", wall_level]
 		base_label.text = "BASE %d/2000" % base_hp
@@ -846,6 +861,8 @@ func _apply_multiplayer_action(sender_id: int, action: Dictionary) -> void:
 	if match_over or not player_economy.has(sender_id):
 		return
 	var data: Dictionary = player_economy[sender_id]
+	if bool(team_eliminated.get(int(data.team), false)):
+		return
 	var action_type := str(action.get("type", ""))
 	if action_type == "hire_worker":
 		if float(data.get("mine_hp", 0.0)) <= 0.0:
@@ -969,7 +986,7 @@ func _apply_remote_deploy(sender_id: int, data: Dictionary, action: Dictionary) 
 func _broadcast_match_state() -> void:
 	if not NetworkManager.is_host:
 		return
-	var state := {"players":player_economy, "team_wall_levels":team_wall_levels, "team_base_hp":team_base_hp, "team_eliminated":team_eliminated, "structures":structures, "units":friendly_units, "enemies":enemies, "stage":stage}
+	var state := {"players":player_economy, "team_wall_levels":team_wall_levels, "team_base_hp":team_base_hp, "team_eliminated":team_eliminated, "structures":structures, "units":friendly_units, "enemies":enemies, "stage":stage, "match_over":match_over}
 	NetworkManager.broadcast_state(state)
 
 func _on_network_state(state: Dictionary) -> void:
@@ -979,6 +996,7 @@ func _on_network_state(state: Dictionary) -> void:
 	team_wall_levels = state.get("team_wall_levels", {})
 	team_base_hp = state.get("team_base_hp", {})
 	team_eliminated = state.get("team_eliminated", {})
+	match_over = bool(state.get("match_over", false))
 	enemies.clear()
 	for enemy in state.get("enemies", []):
 		enemies.append(enemy)
