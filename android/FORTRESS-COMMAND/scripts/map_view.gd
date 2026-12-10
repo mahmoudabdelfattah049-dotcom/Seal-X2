@@ -8,6 +8,7 @@ var enemies: Array[Dictionary] = []
 var friendly_units: Array[Dictionary] = []
 var stage := 1
 var mode := "COOP"
+var local_team := 1
 
 func set_battle_state(new_structures: Array, new_enemies: Array, new_units: Array, current_stage: int) -> void:
 	structures = new_structures.duplicate(true)
@@ -18,6 +19,10 @@ func set_battle_state(new_structures: Array, new_enemies: Array, new_units: Arra
 
 func set_mode(value: String) -> void:
 	mode = value
+	queue_redraw()
+
+func set_local_team(value: int) -> void:
+	local_team = clampi(value, 1, 2)
 	queue_redraw()
 
 func _draw() -> void:
@@ -32,16 +37,22 @@ func _draw() -> void:
 			draw_rect(rect, Color("#426052"), false, 1.0)
 			if (x * 7 + y * 11) % 9 == 0 and x > 1 and x < 10:
 				draw_circle(rect.position + rect.size * 0.5, min(cell_w, cell_h) * 0.07, Color("#55785a"))
-	_draw_base(Vector2(cell_w * 0.55, cell_h * 3.0), cell_w, cell_h, Color("#4c9be8"), "ALLY BASE")
+	if mode == "PVP" and local_team == 2:
+		_draw_base(Vector2(cell_w * 0.55, cell_h * 3.0), cell_w, cell_h, Color("#e36b58"), "RIVAL BASE")
+		_draw_base(Vector2(cell_w * 10.2, cell_h * 3.0), cell_w, cell_h, Color("#4c9be8"), "ALLY BASE")
+	else:
+		_draw_base(Vector2(cell_w * 0.55, cell_h * 3.0), cell_w, cell_h, Color("#4c9be8"), "ALLY BASE")
+		if mode == "PVP":
+			_draw_base(Vector2(cell_w * 10.2, cell_h * 3.0), cell_w, cell_h, Color("#e36b58"), "RIVAL BASE")
 	draw_line(Vector2(cell_w * 1.8, cell_h * 4.0), Vector2(cell_w * 5.8, cell_h * 4.0), Color("#8aa69a"), 2.0)
-	if mode == "PVP":
-		_draw_base(Vector2(cell_w * 10.2, cell_h * 3.0), cell_w, cell_h, Color("#e36b58"), "RIVAL")
 
 	for item in structures:
 		var c: Vector2i = item.cell
 		var center := Vector2((c.x + 0.5) * cell_w, (c.y + 0.5) * cell_h)
 		var kind: String = item.kind
 		var color := Color("#e9b84e") if kind == "tower" else Color("#b7a16d") if kind == "mine" else Color("#8295b2") if kind in ["barracks", "fort"] else Color("#c47d50") if kind == "cannon" else Color("#a8b4bd")
+		if mode == "PVP" and item.has("team_id") and int(item.team_id) != local_team:
+			color = color.lerp(Color("#e36b58"), 0.42)
 		var rect := Rect2(center - Vector2(cell_w * 0.30, cell_h * 0.30), Vector2(cell_w * 0.60, cell_h * 0.60))
 		draw_rect(rect, color)
 		draw_rect(rect, Color("#f4f0dc"), false, 2.0)
@@ -72,7 +83,8 @@ func _draw() -> void:
 	for i in range(enemies.size()):
 		var enemy: Dictionary = enemies[i]
 		var p := clampf(float(enemy.get("progress", 0.0)), 0.0, 1.0)
-		var pos := Vector2(cell_w * (10.7 - p * 8.8), cell_h * (3.0 + sin(p * 8.0 + i) * 1.2))
+		var enemy_y := float(enemy.get("lane", 0.5)) * ROWS if enemy.get("is_lan_unit", false) else 3.0 + sin(p * 8.0 + i) * 1.2
+		var pos := Vector2(cell_w * (10.7 - p * 8.8), cell_h * enemy_y)
 		var radius := min(cell_w, cell_h) * (0.38 if enemy.get("final_boss", false) else 0.29 if enemy.get("boss", false) else 0.16)
 		draw_circle(pos, radius, Color("#e95c53") if not enemy.get("boss", false) else Color("#a944d6"))
 		draw_circle(pos, radius, Color("#ffd7ce"), false, 2.0)
