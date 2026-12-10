@@ -22,6 +22,12 @@ data class InviteClaim(
 )
 
 @Serializable
+data class RetentionConsent(
+    @SerialName("user_id") val userId: String,
+    @SerialName("policy_version") val policyVersion: String = "v1"
+)
+
+@Serializable
 data class ChatMessage(
     val id: String,
     @SerialName("sender_id") val senderId: String,
@@ -82,6 +88,15 @@ object MyChatBackend {
         client.from("mc_profiles").select {
             filter { eq("user_id", userId) }
         }.decodeSingle<ChatProfile>()
+
+    suspend fun hasAcceptedRetention(userId: String): Boolean =
+        client.from("mc_retention_consents").select {
+            filter { eq("user_id", userId) }
+        }.decodeList<RetentionConsent>().isNotEmpty()
+
+    suspend fun acceptRetention(userId: String) {
+        client.from("mc_retention_consents").insert(RetentionConsent(userId))
+    }
 
     suspend fun loadMessages(): List<ChatMessage> =
         client.from("mc_messages").select {
