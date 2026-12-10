@@ -65,6 +65,8 @@ var team_wall_levels: Dictionary = {}
 var team_base_hp: Dictionary = {}
 var team_eliminated: Dictionary = {}
 var selected_target_team := 2
+var target_team_picker: OptionButton
+var match_over := false
 var match_state_clock := 0.0
 
 func _ready() -> void:
@@ -145,14 +147,14 @@ func _build_interface() -> void:
 	root.add_child(stance_bar)
 	_add_button(stance_bar, "DEFEND BASE", func(): _set_stance("defend"))
 	_add_button(stance_bar, "ATTACK ENEMY", func(): _set_stance("attack"))
-	var target_picker := OptionButton.new()
-	target_picker.add_item("TARGET TEAM 1", 1)
-	target_picker.add_item("TARGET TEAM 2", 2)
-	target_picker.add_item("TARGET TEAM 3", 3)
-	target_picker.add_item("TARGET TEAM 4", 4)
-	target_picker.select(1)
-	target_picker.item_selected.connect(func(_index: int): _set_target_team(target_picker.get_selected_id()))
-	stance_bar.add_child(target_picker)
+	target_team_picker = OptionButton.new()
+	target_team_picker.add_item("TARGET TEAM 1", 1)
+	target_team_picker.add_item("TARGET TEAM 2", 2)
+	target_team_picker.add_item("TARGET TEAM 3", 3)
+	target_team_picker.add_item("TARGET TEAM 4", 4)
+	target_team_picker.select(1)
+	target_team_picker.item_selected.connect(func(_index: int): _set_target_team(target_team_picker.get_selected_id()))
+	stance_bar.add_child(target_team_picker)
 	var shop_title := _make_label("ARMY SHOP • choose a unit, then tap the map to deploy", 13)
 	root.add_child(shop_title)
 
@@ -728,13 +730,14 @@ func _close_lobby() -> void:
 func _on_host_requested(player_name: String) -> void:
 	var result: Error = NetworkManager.host_game(NetworkManager.DEFAULT_PORT, NetworkManager.MAX_PLAYERS, player_name)
 	if result == OK:
+		NetworkManager.set_local_profile(player_name, lobby_panel.get_selected_team())
 		NetworkManager.configure_lobby("PVP", 900)
 		lobby_panel.set_host_controls(true)
 		lobby_panel.set_host_addresses(NetworkManager.get_local_addresses())
 		lobby_panel.set_lobby(NetworkManager.get_lobby_snapshot())
 
 func _on_join_requested(host_ip: String, player_name: String) -> void:
-	NetworkManager.set_local_profile(player_name, 1)
+	NetworkManager.set_local_profile(player_name, lobby_panel.get_selected_team())
 	var result: Error = NetworkManager.join_game(host_ip, NetworkManager.DEFAULT_PORT, player_name)
 	if result == OK:
 		lobby_panel.set_host_controls(false)
@@ -764,6 +767,7 @@ func _on_lobby_updated(snapshot: Dictionary) -> void:
 func _on_network_match_started(config: Dictionary) -> void:
 	network_match_active = true
 	match_config = config.duplicate(true)
+	match_over = false
 	local_player_id = 1 if NetworkManager.is_host else multiplayer.get_unique_id()
 	mode = "COOP" if str(config.get("mode", "PVP")) == "AI" else "PVP"
 	wave_active = false
@@ -815,7 +819,7 @@ func _on_network_match_started(config: Dictionary) -> void:
 	message_label.text = "LOCAL MATCH READY • Team funds split fairly by player count. Choose your side."
 	selected_target_team = _first_enemy_team_for(local_player_id)
 	lobby_layer.visible = false
-	map_view.set_mode("PVP")
+	map_view.set_mode("PVP" if mode == "PVP" else "COOP")
 	_refresh_map()
 	_update_hud()
 	if NetworkManager.is_host:
@@ -830,7 +834,7 @@ func _on_network_packet(sender_id: int, packet: Dictionary) -> void:
 		_apply_multiplayer_action(sender_id, packet.get("action", {}))
 
 func _apply_multiplayer_action(sender_id: int, action: Dictionary) -> void:
-	if not player_economy.has(sender_id):
+	if match_over or not player_economy.has(sender_id):
 		return
 	var data: Dictionary = player_economy[sender_id]
 	var action_type := str(action.get("type", ""))
@@ -1048,7 +1052,7 @@ func _unit_map_position(unit: Dictionary) -> Vector2:
 	return Vector2(float(unit.get("x", float(unit.get("progress", 0.0)) * 12.0)), float(unit.get("y", float(unit.get("lane", 0.5)) * 8.0)))
 
 func _update_pvp_combat(delta: float) -> void:
-	if team_base_hp.is_empty():
+	if match_over or team_base_hp.is_empty():
 		return
 	var active_teams := 0
 	for raw_team in team_base_hp.keys():
@@ -1152,10 +1156,10 @@ func _update_pvp_combat(delta: float) -> void:
 	for raw_team in team_base_hp.keys():
 		if int(team_base_hp[raw_team]) > 0 and not bool(team_eliminated.get(int(raw_team), false)):
 			remaining.append(int(raw_team))
-	if remaining.size() == 1:
+	if remaining.size() == 1 and not match_over:
 		message_label.text = "TEAM %d WINS • MATCH COMPLETE" % remaining[0]
 		match_config["winner_team"] = remaining[0]
-		team_eliminated[remaining[0]] = false
+		match_over = true
 
 func _pvp_tower_attack(delta: float) -> void:
 	for building_index in range(structures.size()):
