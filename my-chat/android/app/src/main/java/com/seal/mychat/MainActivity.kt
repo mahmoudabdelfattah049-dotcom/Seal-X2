@@ -62,6 +62,7 @@ private fun MyChatApp() {
     var profile by remember { mutableStateOf<ChatProfile?>(null) }
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
+    var consentChecked by remember { mutableStateOf(false) }
 
     val avatarPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -75,15 +76,18 @@ private fun MyChatApp() {
                 val user = MyChatBackend.client.gotrue.retrieveUserForCurrentSession()
                 profile = runCatching { MyChatBackend.getProfile(user.id) }.getOrNull()
                 if (profile != null) {
-                    stage = 2
-                    runCatching {
-                        localStore.pending().forEach { pending ->
-                            MyChatBackend.sendTextMessage(pending)
-                            localStore.markSent(pending.id)
+                    val consented = MyChatBackend.hasAcceptedRetention(user.id)
+                    stage = if (consented) 2 else 3
+                    if (consented) {
+                        runCatching {
+                            localStore.pending().forEach { pending ->
+                                MyChatBackend.sendTextMessage(pending)
+                                localStore.markSent(pending.id)
+                            }
+                            localStore.saveAll(MyChatBackend.loadMessages())
                         }
-                        localStore.saveAll(MyChatBackend.loadMessages())
+                        messages = localStore.all()
                     }
-                    messages = localStore.all()
                 }
             }
         }
@@ -189,7 +193,7 @@ private fun MyChatApp() {
                                         MyChatBackend.getProfile(userId)
                                     }.onSuccess {
                                         profile = it
-                                        stage = 2
+                                        stage = 3
                                         status = "تم إنشاء الحساب"
                                     }.onFailure {
                                         status = it.message ?: "تعذر إنشاء الحساب"
@@ -199,6 +203,39 @@ private fun MyChatApp() {
                             },
                             modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)
                         ) { Text(if (busy) "جاري الإنشاء..." else "إنشاء الحساب") }
+                    }
+                    3 -> {
+                        Text("إعداد الخصوصية", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "تُحفظ الرسائل والوسائط في سجل الأرشيف، وتظل النسخ الأصلية وسجل التعديل والحذف محفوظة حتى لو أُزيلت الرسالة من واجهة المحادثة. الوصول من داخل التطبيق مخصص للحسابين.",
+                            color = Muted, textAlign = TextAlign.Start
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = consentChecked, onCheckedChange = { consentChecked = it })
+                            Text("أوافق على سياسة حفظ الرسائل والوسائط في الأرشيف.")
+                        }
+                        Button(
+                            enabled = consentChecked && !busy && profile != null,
+                            onClick = {
+                                val userId = profile?.userId ?: return@Button
+                                scope.launch {
+                                    busy = true
+                                    runCatching {
+                                        MyChatBackend.acceptRetention(userId)
+                                        runCatching { MyChatBackend.loadMessages() }
+                                            .onSuccess { localStore.saveAll(it) }
+                                    }.onSuccess {
+                                        stage = 2
+                                        messages = localStore.all()
+                                        status = "تم حفظ إعداد الخصوصية"
+                                    }.onFailure {
+                                        status = it.message ?: "تعذر حفظ الإعداد"
+                                    }
+                                    busy = false
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (busy) "جارٍ الحفظ..." else "موافق ومتابعة") }
                     }
                     else -> {
                         Text("أهلًا ${profile?.username.orEmpty()}", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
