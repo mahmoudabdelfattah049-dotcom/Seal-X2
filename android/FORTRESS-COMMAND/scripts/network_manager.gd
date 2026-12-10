@@ -8,6 +8,7 @@ signal lobby_state_changed(state: Dictionary)
 signal match_started(config: Dictionary)
 signal match_snapshot_received(snapshot: Dictionary)
 signal action_requested(sender_id: int, action: Dictionary)
+signal action_result_received(success: bool, message: String)
 
 const DEFAULT_PORT := 24567
 const MAX_PLAYERS := 4
@@ -103,6 +104,14 @@ func broadcast_snapshot(snapshot: Dictionary) -> void:
 		return
 	_receive_snapshot.rpc(snapshot)
 
+func send_action_result(peer_id: int, success: bool, message: String) -> void:
+	if not is_host:
+		return
+	if peer_id == 1:
+		action_result_received.emit(success, message)
+	else:
+		_receive_action_result.rpc_id(peer_id, success, message)
+
 func send_packet(packet: Dictionary) -> void:
 	if multiplayer.multiplayer_peer == null:
 		return
@@ -141,6 +150,10 @@ func _receive_lobby_state(state: Dictionary) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _receive_match_start(config: Dictionary) -> void:
 	match_started.emit(config)
+
+@rpc("authority", "call_remote", "reliable")
+func _receive_action_result(success: bool, message: String) -> void:
+	action_result_received.emit(success, message)
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _receive_snapshot(snapshot: Dictionary) -> void:
