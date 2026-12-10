@@ -1,37 +1,44 @@
 # FORTRESS COMMAND
 
-A portrait-free, landscape-first 2D real-time strategy game for Android, built with Godot 4.3+ and GDScript. The game is designed for offline local multiplayer over a Wi-Fi hotspot; no internet service or account is required.
+A 2D, landscape-first Android real-time strategy game prototype built with Godot 4.3+ and GDScript. The target is offline local multiplayer over a Wi-Fi hotspot, without an internet account or paid game service.
 
-## Game modes
+## Modes planned
+- **Co-op Survival:** 2–4 players defend a shared fortress against escalating AI waves. A boss appears every ten stages; stage 100 is intended as an extreme challenge.
+- **Conquest:** local player-versus-player matches, including free-for-all and teams such as 2v1 or 2v2. Each player has a separate wallet, including teammates.
 
-### Co-op Survival
-- 2–4 players cooperate against escalating AI waves.
-- Each player owns a separate wallet, even when sharing a team.
-- Players build defenses, train units, and coordinate protection of the allied base.
-- A boss encounter appears every 10 stages. Stage 100 is designed as an extreme skill-and-coordination challenge, not a guaranteed clear.
+## Current implemented prototype slice
+- 2D tactical grid with touch placement.
+- Buildable gold mines, arrow towers, walls and barracks.
+- Mine economy: each worker generates **0.8 gold per second**. Each mine supports up to four workers; the match-wide cap is three mines and twelve workers per player.
+- Mine construction costs 220 gold; each worker costs 100 gold.
+- Additional gold comes from defeating attackers and clearing waves. Bosses pay a larger reward.
+- Unit roster with distinct costs, health, damage, range, attack interval, movement speed and armor:
+  - Recruit, Swordsman, Shield Guard
+  - Archer, Crossbow
+  - Scout Car, Battle Tank, Armored Carrier
+  - Elite Veteran
+- Select a unit and tap the map to deploy it. Global orders switch deployed units between **Defend** and **Attack**.
+- Enemy waves scale by stage, with a boss encounter every tenth stage.
+- Local ENet host/join connection primitives are present in scripts/network_manager.gd.
 
-### Conquest
-- Free-for-all and team matches, including 1v1, 2v1, and 2v2.
-- Players choose teams in the host lobby.
-- Each player has an independent economy.
-- Capture neutral forts and enemy outposts to expand territory and income.
-- Mines produce resources through individually purchased workers.
-- Build forts and defensive structures, then dispatch AI-controlled units to capture or defend locations.
+## Economy tuning (initial balance)
+- Starting wallet: 650 gold.
+- Mine: 220 gold.
+- Worker: 100 gold, 0.8 gold/second.
+- Three mines maximum, four workers per mine, twelve workers maximum.
+- Twelve workers generate 9.6 gold/second, or 576 gold/minute.
+- Income is continuous and mines do not deplete.
+- Combat and wave-clear rewards provide alternative income so players are not restricted to waiting for mining.
 
-## Technical direction
-- Engine: Godot 4.3+ / GDScript.
-- Rendering: 2D, landscape, mobile-friendly.
-- Multiplayer: ENet over local Wi-Fi. The host is authoritative for match state. The first connection flow uses the host's local IP; internet is not needed.
-- Simulation: deterministic game rules where practical, with per-player economy ownership.
-- No paid assets or required online services.
+These are starting balance values and should be tuned through repeated playtests.
 
-## Prototype status
-This is the first project foundation and playable-slice scaffold. The current milestone establishes the project, map interaction, economy, construction, wave progression, and local ENet connection primitives. It is not yet a finished game or a verified Android APK. Multiplayer gameplay synchronization, unit pathfinding, polished art/audio, balancing, and on-device testing are subsequent milestones.
+## Important status and limitations
+This repository contains an evolving prototype, **not a finished multiplayer game**. The current playable slice focuses on local single-player survival mechanics, economy, unit purchasing/deployment, and map rendering. The Conquest button is a mode placeholder; full PvP rules, team lobby, per-player synchronized wallets, fort capture, pathfinding, complete vehicle behavior, unit damage/death, and host-authoritative multiplayer synchronization still need implementation and testing. The ENet file currently provides connection primitives, not a complete synchronized match.
 
 ## Run in Godot
 1. Install Godot 4.3 or newer.
-2. Import `project.godot` from this folder.
-3. Run `Main.tscn`.
+2. Import this folder's project.godot.
+3. Run Main.tscn.
 
-## Android
-The project is configured for landscape mobile play. Android export templates and an Android export workflow will be added after the first gameplay slice is validated.
+## Android export
+The project includes an Android export preset and a GitHub Actions workflow. A successful workflow artifact is required before claiming that an installable APK is ready.
