@@ -171,18 +171,30 @@ func _build_interface() -> void:
 	_add_button(footer, "RESTART RUN", _restart_run)
 
 func _process(delta: float) -> void:
-	_tick_construction(delta)
-	if network_match_active and NetworkManager.is_host:
-		match_state_clock += delta
-		if match_state_clock >= 0.5:
-			match_state_clock = 0.0
-			_broadcast_match_state()
-	income_clock += delta
-	if income_clock >= 1.0:
-		income_clock -= 1.0
-		if mines > 0:
-			cash += float(workers) * WORKER_RATE
-		_update_hud()
+	if not network_match_active or NetworkManager.is_host:
+		_tick_construction(delta)
+	if network_match_active:
+		if NetworkManager.is_host:
+			for raw_id in player_economy.keys():
+				var economy: Dictionary = player_economy[raw_id]
+				if float(economy.get("mine_hp", 0.0)) > 0.0:
+					economy.cash = float(economy.cash) + float(economy.workers) * WORKER_RATE * delta
+				player_economy[raw_id] = economy
+			if player_economy.has(local_player_id):
+				var local_data: Dictionary = player_economy[local_player_id]
+				cash = float(local_data.cash)
+				workers = int(local_data.workers)
+			match_state_clock += delta
+			if match_state_clock >= 0.5:
+				match_state_clock = 0.0
+				_broadcast_match_state()
+	else:
+		income_clock += delta
+		if income_clock >= 1.0:
+			income_clock -= 1.0
+			if mines > 0:
+				cash += float(workers) * WORKER_RATE
+			_update_hud()
 	if mode == "COOP" and wave_active:
 		tower_clock += delta
 		combat_clock += delta
