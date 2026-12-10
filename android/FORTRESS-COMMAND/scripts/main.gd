@@ -74,6 +74,7 @@ func _ready() -> void:
 	NetworkManager.lobby_updated.connect(_on_lobby_updated)
 	NetworkManager.match_started.connect(_on_network_match_started)
 	NetworkManager.packet_received.connect(_on_network_packet)
+	NetworkManager.peer_left.connect(_on_network_peer_left)
 	NetworkManager.state_received.connect(_on_network_state)
 	_build_interface()
 	_build_lobby_overlay()
@@ -113,7 +114,7 @@ func _build_interface() -> void:
 	root.add_child(mode_bar)
 	_add_button(mode_bar, "SOLO SURVIVAL", func(): _set_mode("COOP"))
 	_add_button(mode_bar, "LOCAL HOTSPOT", _open_lobby)
-	_add_button(mode_bar, "CONQUEST • SOON", func(): _set_mode("PVP"))
+	_add_button(mode_bar, "CONQUEST", _open_lobby)
 	status_label = _make_label("SOLO SURVIVAL • defend the fortress", 14)
 	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mode_bar.add_child(status_label)
@@ -776,6 +777,9 @@ func _on_start_match_requested() -> void:
 	NetworkManager.start_match()
 
 func _on_network_status(message: String) -> void:
+	if message.contains("Host disconnected"):
+		network_match_active = false
+		message_label.text = "HOST DISCONNECTED • Return to Solo Survival or create a new room."
 	if is_instance_valid(lobby_panel):
 		lobby_panel.set_status(message)
 		if NetworkManager.is_host:
@@ -792,6 +796,7 @@ func _on_network_match_started(config: Dictionary) -> void:
 	match_over = false
 	local_player_id = 1 if NetworkManager.is_host else multiplayer.get_unique_id()
 	mode = "COOP" if str(config.get("mode", "PVP")) == "AI" else "PVP"
+	status_label.text = "SURVIVAL VS COMPUTER" if mode == "COOP" else "HOTSPOT CONQUEST • HOST AUTHORITATIVE"
 	wave_active = false
 	wave_cleared = false
 	campaign_complete = false
@@ -1223,3 +1228,30 @@ func _pvp_tower_attack(delta: float) -> void:
 			friendly_units[target_index] = target
 			building.attack_cd = weapon_rate
 		structures[building_index] = building
+
+func _on_network_peer_left(peer_id: int) -> void:
+	if not network_match_active or not NetworkManager.is_host or not player_economy.has(peer_id):
+		return
+	var departed: Dictionary = player_economy[peer_id]
+	var departed_team := int(departed.get("team", 0))
+	player_economy.erase(peer_id)
+	var kept_structures: Array[Dictionary] = []
+	for building in structures:
+		if int(building.get("owner_id", 0)) != peer_id:
+			kept_structures.append(building)
+	structures = kept_structures
+	var kept_units: Array[Dictionary] = []
+	for unit in friendly_units:
+		if int(unit.get("owner_id", 0)) != peer_id:
+			kept_units.append(unit)
+	friendly_units = kept_units
+	var team_still_present := false
+	for remaining_id in player_economy.keys():
+		if int(player_economy[remaining_id].get("team", 0)) == departed_team:
+			team_still_present = true
+			break
+	if not team_still_present:
+		team_eliminated[departed_team] = true
+		team_base_hp[departed_team] = 0
+	message_label.text = "PLAYER %d DISCONNECTED • their personal mine and units were removed." % peer_id
+	_broadcast_match_state()
