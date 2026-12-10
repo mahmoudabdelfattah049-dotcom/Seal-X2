@@ -571,6 +571,9 @@ func _deploy_unit(cell: Vector2i) -> void:
 	_update_hud()
 
 func _open_multiplayer_lobby() -> void:
+	if lan_match_active:
+		message_label.text = "You are already in a LAN match. Leave it before creating or joining another room."
+		return
 	if is_instance_valid(multiplayer_lobby):
 		return
 	multiplayer_lobby = MultiplayerLobbyScript.new()
