@@ -118,20 +118,40 @@ func command(player_id: int, action: Dictionary) -> bool:
 					structures[i] = structure
 		"build":
 			var kind := str(action.get("building", ""))
-			if not BUILDINGS.has(kind):
-				return false
-			var data: Dictionary = BUILDINGS[kind]
-			if wallet < int(data.cost) or _construction_count(player_id) >= 2:
-				return false
 			var cell: Vector2i = action.get("cell", Vector2i.ZERO)
-			if not _valid_cell(cell, team_id, kind):
-				return false
-			wallet -= int(data.cost)
-			var duration := float(data.build_time)
-			var wall_scale := 1.0 + 0.28 * float(int(team_wall_level.get(str(team_id), 1)) - 1) if kind == "wall" else 1.0
-			var hp := float(data.hp) * wall_scale
-			structures.append({"id":next_entity_id, "kind":kind, "owner_id":player_id, "team_id":team_id, "cell":cell, "lane":float(cell.y) / 8.0, "hp":hp, "max_hp":hp, "level":int(team_wall_level.get(str(team_id), 1)), "complete":duration <= 0.0, "build_remaining":duration, "attack_cd":0.0})
-			next_entity_id += 1
+			if kind in ["wall_arrow", "wall_launcher"]:
+				var weapon_cost := 120 if kind == "wall_arrow" else 300
+				var wall_index := -1
+				for i in range(structures.size()):
+					if structures[i].kind == "wall" and int(structures[i].team_id) == team_id and structures[i].cell == cell:
+						wall_index = i
+						break
+				if wall_index < 0 or wallet < weapon_cost:
+					return false
+				var wall: Dictionary = structures[wall_index]
+				if not str(wall.get("weapon", "")).is_empty():
+					return false
+				wallet -= weapon_cost
+				wall.weapon = kind
+				wall.weapon_damage = 32.0 if kind == "wall_arrow" else 95.0
+				wall.weapon_range = 0.20 if kind == "wall_arrow" else 0.27
+				wall.weapon_rate = 0.9 if kind == "wall_arrow" else 2.0
+				wall.weapon_cd = 0.0
+				structures[wall_index] = wall
+			else:
+				if not BUILDINGS.has(kind):
+					return false
+				var data: Dictionary = BUILDINGS[kind]
+				if wallet < int(data.cost) or _construction_count(player_id) >= 2:
+					return false
+				if not _valid_cell(cell, team_id, kind):
+					return false
+				wallet -= int(data.cost)
+				var duration := float(data.build_time)
+				var wall_scale := 1.0 + 0.28 * float(int(team_wall_level.get(str(team_id), 1)) - 1) if kind == "wall" else 1.0
+				var hp := float(data.hp) * wall_scale
+				structures.append({"id":next_entity_id, "kind":kind, "owner_id":player_id, "team_id":team_id, "cell":cell, "lane":float(cell.y) / 8.0, "hp":hp, "max_hp":hp, "level":int(team_wall_level.get(str(team_id), 1)), "complete":duration <= 0.0, "build_remaining":duration, "attack_cd":0.0})
+				next_entity_id += 1
 		"deploy_unit":
 			var unit_key := str(action.get("unit", ""))
 			if not UNITS.has(unit_key):
@@ -266,9 +286,11 @@ func _nearest_enemy_structure(team_id: int, world_x: float, lane: float) -> int:
 func _simulate_defenses(delta: float) -> void:
 	for i in range(structures.size()):
 		var building: Dictionary = structures[i]
-		if not bool(building.get("complete", true)) or not ["tower", "cannon"].has(str(building.kind)):
+		var kind := str(building.kind)
+		var has_wall_weapon := kind == "wall" and not str(building.get("weapon", "")).is_empty()
+		if not bool(building.get("complete", true)) or (not ["tower", "cannon"].has(kind) and not has_wall_weapon):
 			continue
-		building.attack_cd = maxf(0.0, float(building.get("attack_cd", 0.0)) - delta)
+		building.attack_cd = maxf(0.0, float(building.get("attack_cd", building.get("weapon_cd", 0.0))) - delta)
 		if float(building.attack_cd) > 0.0:
 			structures[i] = building
 			continue
@@ -279,17 +301,19 @@ func _simulate_defenses(delta: float) -> void:
 			if int(units[j].team_id) == int(building.team_id):
 				continue
 			var distance := absf(building_x - _world_x(units[j])) + absf(float(building.lane) - float(units[j].lane)) * 0.25
-			if distance <= float(BUILDINGS[building.kind].range) and distance < best_distance:
+			var attack_range := float(building.weapon_range) if has_wall_weapon else float(BUILDINGS[kind].range)
+			if distance <= attack_range and distance < best_distance:
 				best_distance = distance
 				best_index = j
 		if best_index >= 0:
 			var target: Dictionary = units[best_index]
-			target.hp = float(target.hp) - float(BUILDINGS[building.kind].damage)
+			var attack_damage := float(building.weapon_damage) if has_wall_weapon else float(BUILDINGS[kind].damage)
+			target.hp = float(target.hp) - attack_damage
 			if target.hp <= 0.0:
 				units.remove_at(best_index)
 			else:
 				units[best_index] = target
-			building.attack_cd = float(BUILDINGS[building.kind].rate)
+			building.attack_cd = float(building.weapon_rate) if has_wall_weapon else float(BUILDINGS[kind].rate)
 		structures[i] = building
 
 func _simulate_ai(delta: float) -> void:
