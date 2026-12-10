@@ -33,20 +33,28 @@ func _draw() -> void:
 			if (x * 7 + y * 11) % 9 == 0 and x > 1 and x < 10:
 				draw_circle(rect.position + rect.size * 0.5, min(cell_w, cell_h) * 0.07, Color("#55785a"))
 	_draw_base(Vector2(cell_w * 0.55, cell_h * 3.0), cell_w, cell_h, Color("#4c9be8"), "ALLY BASE")
+	draw_line(Vector2(cell_w * 1.8, cell_h * 4.0), Vector2(cell_w * 5.8, cell_h * 4.0), Color("#8aa69a"), 2.0)
 	if mode == "PVP":
 		_draw_base(Vector2(cell_w * 10.2, cell_h * 3.0), cell_w, cell_h, Color("#e36b58"), "RIVAL")
-	else:
-		_draw_mine(Vector2(cell_w * 5.5, cell_h * 1.2), cell_w, cell_h)
+
 	for item in structures:
 		var c: Vector2i = item.cell
 		var center := Vector2((c.x + 0.5) * cell_w, (c.y + 0.5) * cell_h)
 		var kind: String = item.kind
-		var color := Color("#e9b84e") if kind == "tower" else Color("#b7a16d") if kind == "mine" else Color("#8295b2") if kind == "barracks" else Color("#a8b4bd")
+		var color := Color("#e9b84e") if kind == "tower" else Color("#b7a16d") if kind == "mine" else Color("#8295b2") if kind in ["barracks", "fort"] else Color("#c47d50") if kind == "cannon" else Color("#a8b4bd")
 		var rect := Rect2(center - Vector2(cell_w * 0.30, cell_h * 0.30), Vector2(cell_w * 0.60, cell_h * 0.60))
 		draw_rect(rect, color)
 		draw_rect(rect, Color("#f4f0dc"), false, 2.0)
-		var letter := "T" if kind == "tower" else "M" if kind == "mine" else "B" if kind == "barracks" else "W"
+		var letter := "T" if kind == "tower" else "M" if kind == "mine" else "B" if kind == "barracks" else "F" if kind == "fort" else "C" if kind == "cannon" else "W"
 		draw_string(ThemeDB.fallback_font, center + Vector2(-5, 5), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#182126"))
+		var hp_ratio := clampf(float(item.get("hp", 1.0)) / maxf(1.0, float(item.get("max_hp", item.get("hp", 1.0)))), 0.0, 1.0)
+		draw_rect(Rect2(center + Vector2(-cell_w * 0.28, cell_h * 0.34), Vector2(cell_w * 0.56, 3)), Color("#532d2b"))
+		draw_rect(Rect2(center + Vector2(-cell_w * 0.28, cell_h * 0.34), Vector2(cell_w * 0.56 * hp_ratio, 3)), Color("#77d58a"))
+		if not item.get("complete", true):
+			var build_ratio := 1.0 - clampf(float(item.get("build_remaining", 0.0)) / 50.0, 0.0, 1.0)
+			draw_rect(Rect2(rect.position, rect.size), Color(0.12, 0.16, 0.19, 0.55))
+			draw_arc(center, min(cell_w, cell_h) * 0.34, -PI * 0.5, -PI * 0.5 + TAU * build_ratio, 24, Color("#f3d36c"), 3.0)
+
 	for i in range(friendly_units.size()):
 		var unit: Dictionary = friendly_units[i]
 		var pos := Vector2((float(unit.get("progress", 0.05)) * 10.0 + 1.0) * cell_w, float(unit.get("lane", 0.5)) * ROWS * cell_h)
