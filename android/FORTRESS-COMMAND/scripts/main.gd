@@ -168,8 +168,13 @@ func _process(delta: float) -> void:
 			_update_enemy_combat(0.25)
 		for i in range(enemies.size() - 1, -1, -1):
 			var enemy: Dictionary = enemies[i]
-			if float(enemy.get("progress", 0.0)) < 0.82:
-				enemy.progress = minf(0.82, float(enemy.get("progress", 0.0)) + delta * (0.018 + stage * 0.00022))
+			var stop_progress := 0.82
+			for building in structures:
+				if building.kind == "wall" and building.get("complete", true) and absf(float(building.get("lane", 0.5)) - float(enemy.get("lane", 0.5))) <= 0.16:
+					stop_progress = 0.58
+					break
+			if float(enemy.get("progress", 0.0)) < stop_progress:
+				enemy.progress = minf(stop_progress, float(enemy.get("progress", 0.0)) + delta * (0.018 + stage * 0.00022))
 			enemies[i] = enemy
 		if enemies.is_empty():
 			wave_active = false
