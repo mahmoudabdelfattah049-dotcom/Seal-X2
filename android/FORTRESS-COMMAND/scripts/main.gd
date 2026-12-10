@@ -21,7 +21,9 @@ const UNITS := {
 	"scout_car": {"name":"Scout Car", "role":"Vehicle", "cost":390, "hp":310, "damage":34, "range":0.27, "rate":0.95, "speed":0.17, "armor":5},
 	"tank": {"name":"Battle Tank", "role":"Heavy Vehicle", "cost":720, "hp":760, "damage":105, "range":0.32, "rate":2.0, "speed":0.065, "armor":18},
 	"apc": {"name":"Armored Carrier", "role":"Support Vehicle", "cost":560, "hp":620, "damage":28, "range":0.23, "rate":1.0, "speed":0.08, "armor":15},
-	"elite": {"name":"Elite Veteran", "role":"Elite", "cost":520, "hp":430, "damage":72, "range":0.22, "rate":0.85, "speed":0.09, "armor":10}
+	"elite": {"name":"Elite Veteran", "role":"Elite", "cost":520, "hp":430, "damage":72, "range":0.22, "rate":0.85, "speed":0.09, "armor":10},
+	"warden": {"name":"Boss Warden", "role":"Boss Unit", "cost":1350, "hp":1550, "damage":165, "range":0.30, "rate":2.1, "speed":0.045, "armor":32},
+	"colossus": {"name":"Siege Colossus", "role":"Boss Vehicle", "cost":2250, "hp":2750, "damage":290, "range":0.43, "rate":3.0, "speed":0.028, "armor":48}
 }
 
 var mode := "COOP"
