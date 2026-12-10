@@ -119,11 +119,8 @@ func start_match() -> Error:
 	for raw_id in players.keys():
 		roster.append(players[raw_id].duplicate(true))
 	if lobby_mode == "AI":
-		var bot_team := 1
-		for player in roster:
-			if int(player.team) == bot_team:
-				bot_team = 2
-				break
+		var human_team := int(roster[0].team)
+		var bot_team := 2 if human_team == 1 else 1 if human_team == 2 else 4 if human_team == 3 else 3
 		roster.append(_make_player(-1, "CPU Commander", bot_team, true))
 	var distinct_teams: Dictionary = {}
 	for player in roster:
