@@ -486,7 +486,10 @@ func _apply_safe_sectors(sectors: Array) -> void:
 		for ring in safe_rings:
 			ring.visible = false
 		return
-	safe_label.text = "الآمن: " + "، ".join(_sector_name(int(s)) for s in sectors)
+	var visible_names: PackedStringArray = []
+	for sector_value in sectors:
+		visible_names.append(_sector_name(int(sector_value)))
+	safe_label.text = "الآمن: " + "، ".join(visible_names)
 	for i in range(4):
 		safe_rings[i].visible = sectors.has(i)
 
