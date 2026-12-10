@@ -75,6 +75,18 @@ private fun MyChatApp() {
     var draft by remember { mutableStateOf("") }
     var consentChecked by remember { mutableStateOf(false) }
     var editingMessageId by remember { mutableStateOf<String?>(null) }
+    var replyToMessageId by remember { mutableStateOf<String?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    var reactions by remember { mutableStateOf<List<MessageReaction>>(emptyList()) }
+    var pins by remember { mutableStateOf<List<MessagePin>>(emptyList()) }
+    var readMessageIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var appearanceOpen by remember { mutableStateOf(false) }
+    var accentColor by remember {
+        mutableStateOf(Color(context.getSharedPreferences("mychat-ui", 0).getInt("accent", 0xFFFF6B91.toInt())))
+    }
+    val visibleMessages = messages.filter {
+        searchQuery.isBlank() || it.body.orEmpty().contains(searchQuery, ignoreCase = true)
+    }
 
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -138,6 +150,28 @@ private fun MyChatApp() {
     }
 
     LaunchedEffect(stage, profile?.userId) {
+        val userId = profile?.userId ?: return@LaunchedEffect
+        if (stage == 2) {
+            runCatching {
+                reactions = MyChatBackend.loadReactions()
+                pins = MyChatBackend.loadPins()
+                readMessageIds = MyChatBackend.loadReceipts()
+                    .filter { it.userId != userId && it.readAt != null }
+                    .map { it.messageId }.toSet()
+            }
+        }
+    }
+
+    LaunchedEffect(messages, stage, profile?.userId) {
+        val userId = profile?.userId ?: return@LaunchedEffect
+        if (stage == 2) {
+            messages.filter { it.senderId != userId && it.deletedAt == null }.forEach { message ->
+                runCatching { MyChatBackend.markRead(message.id, userId) }
+            }
+        }
+    }
+
+    LaunchedEffect(stage, profile?.userId) {
         if (stage == 2) {
             val channel = MyChatBackend.client.realtime.createChannel("my-chat-live")
             val changes = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
@@ -159,7 +193,7 @@ private fun MyChatApp() {
     }
 
     MaterialTheme(colorScheme = darkColorScheme(
-        background = Ink, surface = Panel, primary = Pink,
+        background = Ink, surface = Panel, primary = accentColor,
         onBackground = Color.White, onSurface = Color.White
     )) {
         Box(
@@ -285,7 +319,9 @@ private fun MyChatApp() {
                         Text("أهلًا ${profile?.username.orEmpty()}", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("المحادثة", color = Muted)
-                            TextButton(onClick = {
+                            Row {
+                                TextButton(onClick = { appearanceOpen = true }) { Text("المظهر") }
+                                TextButton(onClick = {
                                 scope.launch {
                                     runCatching {
                                         localStore.pending().forEach { pending ->
@@ -301,13 +337,28 @@ private fun MyChatApp() {
                                         status = "عرض النسخة المحفوظة على الجهاز"
                                     }
                                 }
-                            }) { Text("تحديث") }
+                                }) { Text("تحديث") }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("بحث في المحادثة") }
+                        )
+                        if (replyToMessageId != null) {
+                            val replied = messages.find { it.id == replyToMessageId }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("رد على: ${replied?.body.orEmpty().take(70)}", color = accentColor)
+                                TextButton(onClick = { replyToMessageId = null }) { Text("إلغاء") }
+                            }
                         }
                         LazyColumn(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 360.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(messages, key = { it.id }) { message ->
+                            items(visibleMessages, key = { it.id }) { message ->
                                 val mine = message.senderId == profile?.userId
                                 Row(
                                     Modifier.fillMaxWidth(),
@@ -320,10 +371,26 @@ private fun MyChatApp() {
                                                 RoundedCornerShape(18.dp)
                                             ).padding(horizontal = 14.dp, vertical = 10.dp)
                                     ) {
+                                        message.replyTo?.let { replyId ->
+                                            val quoted = messages.find { it.id == replyId }
+                                            if (quoted != null) {
+                                                Text("ردًا على: ${quoted.body.orEmpty().take(70)}", color = accentColor, fontSize = 10.sp)
+                                            }
+                                        }
                                         Text(
                                             if (message.deletedAt != null) "تم حذف الرسالة" else message.body.orEmpty(),
                                             color = if (message.deletedAt != null) Muted else Color.White
                                         )
+                                        val messageReactions = reactions.filter { it.messageId == message.id }
+                                        if (messageReactions.isNotEmpty()) {
+                                            Text(messageReactions.groupBy { it.emoji }.entries.joinToString("  ") { "${it.key} ${it.value.size}" }, color = accentColor, fontSize = 11.sp)
+                                        }
+                                        if (pins.any { it.messageId == message.id && it.userId == profile?.userId }) {
+                                            Text("مثبتة لديك", color = accentColor, fontSize = 10.sp)
+                                        }
+                                        if (mine && message.id in readMessageIds) {
+                                            Text("مقروءة", color = Muted, fontSize = 9.sp)
+                                        }
                                         if (message.editedAt != null && message.deletedAt == null) {
                                             Text("تم التعديل", color = Muted, fontSize = 9.sp)
                                         }
@@ -331,6 +398,32 @@ private fun MyChatApp() {
                                             if (mine) "أنت" else "الطرف الآخر",
                                             color = Muted, fontSize = 10.sp
                                         )
+                                        if (message.deletedAt == null) {
+                                            Row {
+                                                TextButton(onClick = {
+                                                    replyToMessageId = message.id
+                                                    editingMessageId = null
+                                                }) { Text("رد", fontSize = 10.sp) }
+                                                TextButton(onClick = {
+                                                    val userId = profile?.userId ?: return@TextButton
+                                                    scope.launch {
+                                                        runCatching {
+                                                            MyChatBackend.toggleReaction(message.id, userId, "👍")
+                                                            reactions = MyChatBackend.loadReactions()
+                                                        }.onFailure { status = it.message ?: "تعذر إضافة التفاعل" }
+                                                    }
+                                                }) { Text("👍", fontSize = 10.sp) }
+                                                TextButton(onClick = {
+                                                    val userId = profile?.userId ?: return@TextButton
+                                                    scope.launch {
+                                                        runCatching {
+                                                            MyChatBackend.togglePin(message.id, userId)
+                                                            pins = MyChatBackend.loadPins()
+                                                        }.onFailure { status = it.message ?: "تعذر تثبيت الرسالة" }
+                                                    }
+                                                }) { Text(if (pins.any { it.messageId == message.id && it.userId == profile?.userId }) "إلغاء التثبيت" else "تثبيت", fontSize = 10.sp) }
+                                            }
+                                        }
                                         if (mine && message.deletedAt == null) {
                                             Row {
                                                 TextButton(onClick = {
@@ -403,13 +496,15 @@ private fun MyChatApp() {
                                     body = textToSend,
                                     messageType = "text",
                                     createdAt = Instant.now().toString(),
-                                    pending = true
+                                    pending = true,
+                                    replyTo = replyToMessageId
                                 )
                                 scope.launch {
                                     busy = true
                                     localStore.save(localMessage, pending = true)
                                     messages = localStore.all()
                                     draft = ""
+                                    replyToMessageId = null
                                     runCatching {
                                         MyChatBackend.sendTextMessage(localMessage)
                                         localStore.markSent(localMessage.id)
@@ -426,8 +521,39 @@ private fun MyChatApp() {
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(if (editingMessageId == null) "إرسال" else "حفظ التعديل") }
-                        Text("الرسائل التي تمت مزامنتها محفوظة على الجهاز ويمكن فتحها دون إنترنت.", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
                     }
+                }
+                if (appearanceOpen) {
+                    AlertDialog(
+                        onDismissRequest = { appearanceOpen = false },
+                        title = { Text("تخصيص المظهر") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("لون الواجهة")
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(
+                                        Color(0xFFFF6B91), Color(0xFF55B7D5),
+                                        Color(0xFF8BCF9B), Color(0xFFB69CFF),
+                                        Color(0xFFFFB45C)
+                                    ).forEach { tone ->
+                                        Button(
+                                            onClick = {
+                                                accentColor = tone
+                                                context.getSharedPreferences("mychat-ui", 0).edit()
+                                                    .putInt("accent", tone.value.toLong().toInt()).apply()
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = tone),
+                                            contentPadding = PaddingValues(0.dp),
+                                            modifier = Modifier.size(34.dp)
+                                        ) {}
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { appearanceOpen = false }) { Text("تم") }
+                        }
+                    )
                 }
                 if (status.isNotBlank()) {
                     Text(status, color = Muted, textAlign = TextAlign.Center, fontSize = 12.sp)
