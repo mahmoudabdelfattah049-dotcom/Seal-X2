@@ -17,6 +17,7 @@ var status_label: Label
 var start_button: Button
 var host_button: Button
 var join_button: Button
+var copy_ip_button: Button
 var settings_box: VBoxContainer
 var is_room_host := false
 var room_config: Dictionary = {}
@@ -101,6 +102,11 @@ func _build_ui() -> void:
 
 	address_label = _make_label("Host address: —", 15)
 	root.add_child(address_label)
+	copy_ip_button = Button.new()
+	copy_ip_button.text = "COPY HOST IP"
+	copy_ip_button.disabled = true
+	copy_ip_button.pressed.connect(_copy_host_ip)
+	root.add_child(copy_ip_button)
 	var team_row := HBoxContainer.new()
 	team_row.add_child(_make_label("Your team", 15))
 	team_option = OptionButton.new()
@@ -174,6 +180,7 @@ func _on_host() -> void:
 	host_button.disabled = true
 	join_button.disabled = true
 	address_label.text = "HOST IP: %s  •  PORT: %d" % [NetworkManager.get_local_ipv4(), PORT]
+	copy_ip_button.disabled = false
 	_refresh_roster()
 
 func _on_join() -> void:
@@ -321,7 +328,14 @@ func _on_status(message: String) -> void:
 	status_label.text = message
 	if NetworkManager.is_host:
 		address_label.text = "HOST IP: %s  •  PORT: %d" % [NetworkManager.get_local_ipv4(), PORT]
+		copy_ip_button.disabled = false
 	_refresh_roster()
+
+func _copy_host_ip() -> void:
+	if not NetworkManager.is_host:
+		return
+	DisplayServer.clipboard_set(NetworkManager.get_local_ipv4())
+	status_label.text = "Host IP copied. Share it with players on the same hotspot."
 
 func _on_close() -> void:
 	NetworkManager.close_session()
