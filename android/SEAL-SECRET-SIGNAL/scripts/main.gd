@@ -185,6 +185,14 @@ func _build_world() -> void:
 		_make_box(wing, Vector3(3.4, 0.65, 2.8), Vector3(2.1, 1.3, 2.1), Color("#344b5d"))
 		_make_box(wing, Vector3(0, 0.28, -4.6), Vector3(3.8, 0.55, 0.45), SECTOR_COLORS[i])
 		_make_cylinder(wing, Vector3(0, 0.18, 0), 1.3, 0.12, SECTOR_COLORS[i])
+		_build_sector_props(wing, i)
+		var wing_light := OmniLight3D.new()
+		wing_light.position = Vector3(0, 3.0, 0)
+		wing_light.light_color = SECTOR_COLORS[i]
+		wing_light.light_energy = 0.72
+		wing_light.omni_range = 12.0
+		wing_light.shadow_enabled = false
+		wing.add_child(wing_light)
 		var ring := MeshInstance3D.new()
 		var torus := TorusMesh.new()
 		torus.inner_radius = 5.0
@@ -224,6 +232,42 @@ func _build_world() -> void:
 	env.ambient_light_energy = 0.65
 	environment.environment = env
 	add_child(environment)
+
+func _build_sector_props(wing: Node3D, sector: int) -> void:
+	var sign := Label3D.new()
+	sign.text = ["LAB / 01", "POWER / 02", "ADMIN / 03", "STORAGE / 04"][sector]
+	sign.position = Vector3(0, 2.55, -5.35)
+	sign.font_size = 64
+	sign.outline_size = 10
+	sign.modulate = SECTOR_COLORS[sector]
+	sign.no_depth_test = false
+	wing.add_child(sign)
+	match sector:
+		0:
+			# Research benches and sample columns.
+			_make_box(wing, Vector3(-3.4, 0.9, 0.1), Vector3(2.8, 0.18, 1.15), Color("#496477"))
+			_make_box(wing, Vector3(3.4, 0.9, -0.1), Vector3(2.8, 0.18, 1.15), Color("#496477"))
+			for x in [-3.4, 3.4]:
+				_make_cylinder(wing, Vector3(x, 1.42, -0.1), 0.34, 0.9, Color("#74c7d8"))
+				_make_cylinder(wing, Vector3(x, 1.95, -0.1), 0.38, 0.12, Color("#d8f5fa"))
+		1:
+			# Twin power pylons and a central generator block.
+			for x in [-3.6, 3.6]:
+				_make_cylinder(wing, Vector3(x, 1.35, 0.0), 0.72, 2.5, Color("#6a5360"))
+				_make_cylinder(wing, Vector3(x, 2.68, 0.0), 0.86, 0.18, SECTOR_COLORS[sector])
+			_make_box(wing, Vector3(0, 0.72, -2.6), Vector3(2.2, 1.4, 1.6), Color("#59495a"))
+		2:
+			# Administrative desks with illuminated monitor panels.
+			for x in [-3.3, 0.0, 3.3]:
+				_make_box(wing, Vector3(x, 0.82, -2.0), Vector3(2.35, 0.16, 1.25), Color("#46566b"))
+				_make_box(wing, Vector3(x, 1.48, -2.35), Vector3(1.05, 0.82, 0.12), Color("#283f55"))
+				_make_box(wing, Vector3(x, 1.48, -2.27), Vector3(0.86, 0.62, 0.035), Color("#8a9fbd"))
+		3:
+			# Stacked storage containers, kept clear of the entrance lane.
+			for x in [-3.6, 3.6]:
+				_make_box(wing, Vector3(x, 0.65, -2.5), Vector3(2.0, 1.2, 2.0), Color("#526a63"))
+				_make_box(wing, Vector3(x, 1.85, -2.5), Vector3(1.55, 1.15, 1.55), Color("#687b70"))
+				_make_box(wing, Vector3(x, 0.65, 2.5), Vector3(1.65, 1.2, 1.65), Color("#455e58"))
 
 func _make_box(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> void:
 	var mesh := MeshInstance3D.new()
