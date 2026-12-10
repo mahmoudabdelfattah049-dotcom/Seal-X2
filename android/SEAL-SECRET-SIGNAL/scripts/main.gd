@@ -115,7 +115,7 @@ func _server_tick(delta: float) -> void:
 			state.position = p
 		var sector := _sector_for_position(state.position)
 		state.sector = sector
-		if round_running and not meeting_active and not state.impostor and not safe_sectors.has(sector):
+		if round_running and not meeting_active and sector >= 0 and not state.impostor and not safe_sectors.has(sector):
 			unsafe_timers[id] = float(unsafe_timers.get(id, 0.0)) + delta
 			if unsafe_timers[id] >= GRACE_SECONDS:
 				state.alive = false
@@ -433,6 +433,7 @@ func _start_round() -> void:
 		else:
 			rpc_id(id, "_rpc_private_role", players[id].impostor, partners)
 	round_running = true
+	_rpc_round_started.rpc(round_duration)
 	_rotate_safe_sectors()
 	_broadcast_status("بدأت الجولة — %d لاعبين" % players.size())
 	_broadcast_snapshot()
@@ -453,7 +454,15 @@ func _rotate_safe_sectors() -> void:
 	_broadcast_status("تغيرت إشارات القطاعات الآمنة.")
 
 @rpc("authority", "call_remote", "reliable")
+func _rpc_round_started(seconds: float) -> void:
+	round_duration = seconds
+	round_elapsed = 0.0
+	round_running = true
+	meeting_active = false
+
+@rpc("authority", "call_remote", "reliable")
 func _rpc_private_role(is_impostor: bool, partners: Array) -> void:
+	round_running = true
 	local_is_impostor = is_impostor
 	local_role_known = true
 	_show_private_role(is_impostor, partners)
