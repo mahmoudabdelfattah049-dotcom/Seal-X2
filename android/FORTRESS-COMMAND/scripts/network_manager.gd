@@ -1,5 +1,7 @@
 extends Node
 
+const MatchRules = preload("res://scripts/match_rules.gd")
+
 signal connection_status_changed(message: String)
 signal peer_joined(peer_id: int)
 signal peer_left(peer_id: int)
@@ -110,6 +112,9 @@ func start_match() -> Error:
 	if lobby_mode == "PVP" and players.size() < 2:
 		connection_status_changed.emit("PvP needs at least two connected players.")
 		return ERR_INVALID_PARAMETER
+	if lobby_mode == "AI" and players.size() != 1:
+		connection_status_changed.emit("Vs Computer is a solo room. Host alone, then start.")
+		return ERR_INVALID_PARAMETER
 	var roster: Array[Dictionary] = []
 	for raw_id in players.keys():
 		roster.append(players[raw_id].duplicate(true))
@@ -120,25 +125,25 @@ func start_match() -> Error:
 				bot_team = 2
 				break
 		roster.append(_make_player(-1, "CPU Commander", bot_team, true))
-	var team_counts: Dictionary = {}
+	var distinct_teams: Dictionary = {}
+	for player in roster:
+		distinct_teams[int(player.team)] = true
+	if lobby_mode == "PVP" and distinct_teams.size() < 2:
+		connection_status_changed.emit("Choose at least two different teams before starting.")
+		return ERR_INVALID_PARAMETER
+	var team_members: Dictionary = {}
 	for player in roster:
 		var team_id := int(player.team)
-		team_counts[team_id] = int(team_counts.get(team_id, 0)) + 1
+		if not team_members.has(team_id):
+			team_members[team_id] = []
+		team_members[team_id].append(int(player.id))
 	var team_allocations: Dictionary = {}
 	var allocations: Dictionary = {}
-	for team_key in team_counts.keys():
-		var member_count := int(team_counts[team_key])
-		var total := starting_gold_per_team
-		var base_share := int(floor(float(total) / float(member_count)))
-		var remainder := total - base_share * member_count
-		team_allocations[int(team_key)] = total
-		for player in roster:
-			if int(player.team) == int(team_key):
-				var share := base_share
-				if remainder > 0:
-					share += 1
-					remainder -= 1
-				allocations[int(player.id)] = share
+	for team_key in team_members.keys():
+		team_allocations[int(team_key)] = starting_gold_per_team
+		var team_shares: Dictionary = MatchRules.split_team_gold(starting_gold_per_team, team_members[team_key])
+		for player_id in team_shares.keys():
+			allocations[int(player_id)] = int(team_shares[player_id])
 	for i in range(roster.size()):
 		roster[i].starting_gold = int(allocations.get(int(roster[i].id), 0))
 	var config := {"mode":lobby_mode, "players":roster, "team_gold":team_allocations, "port":DEFAULT_PORT}
