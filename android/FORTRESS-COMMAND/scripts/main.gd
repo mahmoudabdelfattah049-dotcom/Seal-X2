@@ -242,7 +242,13 @@ func _process(delta: float) -> void:
 				message_label.text = "VICTORY • THE SIEGE TITAN HAS FALLEN. CAMPAIGN COMPLETE!"
 			else:
 				var reward := 100 + stage * 14
-				cash += reward
+				if network_match_active and NetworkManager.is_host and player_economy.has(local_player_id):
+					var economy: Dictionary = player_economy[local_player_id]
+					economy.cash = float(economy.cash) + reward
+					player_economy[local_player_id] = economy
+					cash = float(economy.cash)
+				else:
+					cash += reward
 				message_label.text = "WAVE CLEARED • +%d GOLD. Build up, then continue." % reward
 		if base_hp <= 0:
 			wave_active = false
@@ -409,7 +415,13 @@ func _damage_enemy(index: int, amount: float) -> void:
 	enemy.hp = float(enemy.get("hp", 100.0)) - amount
 	if enemy.hp <= 0.0:
 		var reward := int(enemy.get("reward", 12 + stage))
-		cash += reward
+		if network_match_active and NetworkManager.is_host and player_economy.has(local_player_id):
+			var economy: Dictionary = player_economy[local_player_id]
+			economy.cash = float(economy.cash) + reward
+			player_economy[local_player_id] = economy
+			cash = float(economy.cash)
+		else:
+			cash += reward
 		enemies.remove_at(index)
 		message_label.text = "Enemy defeated • +%d GOLD" % reward
 	else:
@@ -452,7 +464,7 @@ func _set_stance(value: String) -> void:
 func _on_map_cell_pressed(cell: Vector2i) -> void:
 	if network_match_active:
 		if not selected_unit.is_empty():
-			NetworkManager.send_action({"type":"deploy", "unit":selected_unit, "cell":[cell.x, cell.y]})
+			NetworkManager.send_action({"type":"deploy", "unit":selected_unit, "cell":[cell.x, cell.y], "target_team":selected_target_team})
 		elif not selected_build.is_empty():
 			NetworkManager.send_action({"type":"build", "building":selected_build, "cell":[cell.x, cell.y]})
 		else:
@@ -614,6 +626,8 @@ func _restart_run() -> void:
 	_start_wave()
 
 func _start_wave() -> void:
+	if network_match_active and not NetworkManager.is_host:
+		return
 	if campaign_complete:
 		message_label.text = "Campaign complete. Press RESTART RUN to play again."
 		return
@@ -943,7 +957,7 @@ func _apply_remote_deploy(sender_id: int, data: Dictionary, action: Dictionary) 
 func _broadcast_match_state() -> void:
 	if not NetworkManager.is_host:
 		return
-	var state := {"players":player_economy, "team_wall_levels":team_wall_levels, "structures":structures, "units":friendly_units, "stage":stage}
+	var state := {"players":player_economy, "team_wall_levels":team_wall_levels, "team_base_hp":team_base_hp, "team_eliminated":team_eliminated, "structures":structures, "units":friendly_units, "enemies":enemies, "stage":stage}
 	NetworkManager.broadcast_state(state)
 
 func _on_network_state(state: Dictionary) -> void:
@@ -951,6 +965,11 @@ func _on_network_state(state: Dictionary) -> void:
 		return
 	player_economy = state.get("players", {})
 	team_wall_levels = state.get("team_wall_levels", {})
+	team_base_hp = state.get("team_base_hp", {})
+	team_eliminated = state.get("team_eliminated", {})
+	enemies.clear()
+	for enemy in state.get("enemies", []):
+		enemies.append(enemy)
 	structures.clear()
 	for building in state.get("structures", []):
 		structures.append(building)
