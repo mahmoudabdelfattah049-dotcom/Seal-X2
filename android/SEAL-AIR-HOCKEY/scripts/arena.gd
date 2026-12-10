@@ -277,7 +277,7 @@ func _physics_process(delta: float) -> void:
 	if finished or paused:
 		return
 	if opponent == "Network" and not _network_manager().is_host:
-		_move_paddles(delta)
+		_move_local_network_paddle(delta)
 		queue_redraw()
 		return
 	elapsed += delta
@@ -336,6 +336,32 @@ func _update_ai(delta: float) -> void:
 		)
 	if mode_name == "Team Battle" and team_format == "2v1" and blue_targets.size() > 0:
 		blue_targets[0] = Vector2(clampf(target_x, board_rect.position.x + 38, board_rect.end.x - 38), clampf(home_y, board_rect.position.y + 38, board_rect.position.y + board_rect.size.y * 0.44))
+
+func _move_local_network_paddle(delta: float) -> void:
+	var slot: Vector2i = _network_manager().local_slot()
+	var safe_delta := maxf(delta, 0.0001)
+	if slot.x == 1 and slot.y >= 0 and slot.y < red_paddles.size():
+		var previous := red_paddles[slot.y]
+		if live_sensitivity:
+			red_paddles[slot.y] = red_targets[slot.y]
+		else:
+			red_paddles[slot.y] = red_paddles[slot.y].move_toward(red_targets[slot.y], 1100.0 * control_sensitivity * delta)
+		var measured := (red_paddles[slot.y] - previous) / safe_delta
+		if measured.length_squared() > 1.0:
+			red_paddle_velocities[slot.y] = measured.limit_length(2400.0)
+		else:
+			red_paddle_velocities[slot.y] = red_paddle_velocities[slot.y].move_toward(Vector2.ZERO, 3600.0 * delta)
+	elif slot.x == 0 and slot.y >= 0 and slot.y < blue_paddles.size():
+		var previous := blue_paddles[slot.y]
+		if live_sensitivity:
+			blue_paddles[slot.y] = blue_targets[slot.y]
+		else:
+			blue_paddles[slot.y] = blue_paddles[slot.y].move_toward(blue_targets[slot.y], 1100.0 * control_sensitivity * delta)
+		var measured := (blue_paddles[slot.y] - previous) / safe_delta
+		if measured.length_squared() > 1.0:
+			blue_paddle_velocities[slot.y] = measured.limit_length(2400.0)
+		else:
+			blue_paddle_velocities[slot.y] = blue_paddle_velocities[slot.y].move_toward(Vector2.ZERO, 3600.0 * delta)
 
 func _move_paddles(delta: float) -> void:
 	var safe_delta := maxf(delta, 0.0001)
@@ -687,12 +713,20 @@ func _on_network_state_received(state: Dictionary) -> void:
 		return
 	puck = state.get("puck", puck)
 	puck_velocity = state.get("velocity", puck_velocity)
+	var local_slot: Vector2i = _network_manager().local_slot()
+	var local_paddle_position := Vector2.ZERO
+	if local_slot.x == 1 and local_slot.y >= 0 and local_slot.y < red_paddles.size():
+		local_paddle_position = red_paddles[local_slot.y]
+	elif local_slot.x == 0 and local_slot.y >= 0 and local_slot.y < blue_paddles.size():
+		local_paddle_position = blue_paddles[local_slot.y]
+	var incoming_red: Array = state.get("red_paddles", [])
 	red_paddles.clear()
-	for value in state.get("red_paddles", []):
-		red_paddles.append(value)
+	for i in incoming_red.size():
+		red_paddles.append(local_paddle_position if local_slot.x == 1 and local_slot.y == i else incoming_red[i])
+	var incoming_blue: Array = state.get("blue_paddles", [])
 	blue_paddles.clear()
-	for value in state.get("blue_paddles", []):
-		blue_paddles.append(value)
+	for i in incoming_blue.size():
+		blue_paddles.append(local_paddle_position if local_slot.x == 0 and local_slot.y == i else incoming_blue[i])
 	bonus_pucks.clear()
 	for value in state.get("bonus_pucks", []):
 		bonus_pucks.append(value)
