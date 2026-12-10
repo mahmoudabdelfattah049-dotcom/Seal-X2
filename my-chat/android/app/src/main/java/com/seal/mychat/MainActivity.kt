@@ -21,6 +21,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -47,6 +50,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.merge
+import java.io.File
 import java.time.Instant
 import java.util.UUID
 
@@ -91,6 +99,8 @@ private fun MyChatApp() {
     var status by remember { mutableStateOf("مساحة خاصة لشخصين") }
     var profile by remember { mutableStateOf<ChatProfile?>(null) }
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var attachments by remember { mutableStateOf<List<ChatAttachment>>(emptyList()) }
+    var downloadPayload by remember { mutableStateOf<ByteArray?>(null) }
     var draft by remember { mutableStateOf("") }
     var consentChecked by remember { mutableStateOf(false) }
     var editingMessageId by remember { mutableStateOf<String?>(null) }
@@ -177,6 +187,7 @@ private fun MyChatApp() {
                         ?: error("تعذر قراءة الملف")
                     MyChatBackend.sendAttachment(senderId, name, mime, type, bytes)
                     localStore.saveAll(MyChatBackend.loadMessages())
+                    attachments = MyChatBackend.loadAttachments()
                 }.onSuccess {
                     messages = localStore.all()
                     status = "تم إرسال الملف"
@@ -184,6 +195,39 @@ private fun MyChatApp() {
                     status = it.message ?: "تعذر إرسال الملف"
                 }
                 busy = false
+            }
+        }
+    }
+
+    val documentSaveLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("*/*")
+    ) { uri ->
+        val bytes = downloadPayload
+        downloadPayload = null
+        if (uri != null && bytes != null) {
+            scope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                            ?: error("تعذر فتح مكان حفظ الملف")
+                    }
+                }.onSuccess {
+                    status = "تم حفظ الملف على الجهاز"
+                }.onFailure {
+                    status = it.message ?: "تعذر حفظ الملف"
+                }
+            }
+        }
+    }
+
+    val saveAttachment: (ChatAttachment, String) -> Unit = { attachment, fileName ->
+        scope.launch {
+            runCatching {
+                val bytes = cachedAttachmentBytes(context, attachment)
+                downloadPayload = bytes
+                documentSaveLauncher.launch(fileName.ifBlank { "attachment" })
+            }.onFailure {
+                status = it.message ?: "تعذر تنزيل المرفق"
             }
         }
     }
@@ -209,6 +253,7 @@ private fun MyChatApp() {
                                 localStore.markSent(pending.id)
                             }
                             localStore.saveAll(MyChatBackend.loadMessages())
+                            attachments = MyChatBackend.loadAttachments()
                         }
                         messages = localStore.all()
                     }
@@ -226,6 +271,7 @@ private fun MyChatApp() {
                 readMessageIds = MyChatBackend.loadReceipts()
                     .filter { it.userId != userId && it.readAt != null }
                     .map { it.messageId }.toSet()
+                attachments = MyChatBackend.loadAttachments()
             }
         }
     }
@@ -242,25 +288,36 @@ private fun MyChatApp() {
     LaunchedEffect(stage, profile?.userId) {
         if (stage == 2) {
             val userId = profile?.userId ?: return@LaunchedEffect
-            val channel = MyChatBackend.client.realtime.channel("my-chat-live")
-            val changes = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
+            val channel = MyChatBackend.client.realtime.createChannel("my-chat-live") {}
+            val messageChanges = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                 table = "mc_messages"
             }
+            val attachmentChanges = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+                table = "mc_attachments"
+            }
+            val changes = merge(messageChanges, attachmentChanges)
             try {
                 MyChatBackend.client.realtime.connect()
                 channel.join(blockUntilJoined = true)
                 changes.collect {
-                    runCatching { MyChatBackend.loadMessages() }.onSuccess { remote ->
+                    // The attachment row is inserted immediately after its message row.
+                    delay(350)
+                    runCatching {
+                        val remote = MyChatBackend.loadMessages()
+                        val remoteAttachments = MyChatBackend.loadAttachments()
                         val knownIds = localStore.all().map { it.id }.toSet()
                         remote.asSequence()
                             .filter { it.senderId != userId && it.deletedAt == null && it.id !in knownIds }
                             .forEach { showIncomingMessageNotification(context, it) }
                         localStore.saveAll(remote)
                         messages = localStore.all()
+                        attachments = remoteAttachments
+                    }.onFailure {
+                        status = "تعذر تحديث المحادثة؛ تحقق من الاتصال ثم أعد فتحها"
                     }
                 }
             } finally {
-                runCatching { channel.leave() }
+                runCatching { MyChatBackend.client.realtime.removeChannel(channel) }
             }
         }
     }
@@ -452,11 +509,28 @@ private fun MyChatApp() {
                                                 Text("ردًا على: ${quoted.body.orEmpty().take(70)}", color = accentColor, fontSize = 10.sp)
                                             }
                                         }
-                                        Text(
-                                            if (message.deletedAt != null) "تم حذف الرسالة" else message.body.orEmpty(),
-                                            color = if (message.deletedAt != null) Muted else Color.White,
-                                            fontSize = (15f * fontScale).sp
-                                        )
+                                        if (message.deletedAt != null) {
+                                            Text("تم حذف الرسالة", color = Muted, fontSize = (15f * fontScale).sp)
+                                        } else if (message.messageType == "text" || message.messageType == "system") {
+                                            Text(message.body.orEmpty(), color = Color.White, fontSize = (15f * fontScale).sp)
+                                        } else {
+                                            val attachment = attachments.firstOrNull {
+                                                it.messageId == message.id && it.deletedAt == null
+                                            }
+                                            if (attachment != null) {
+                                                AttachmentMessageView(
+                                                    attachment = attachment,
+                                                    fileName = message.body.orEmpty(),
+                                                    onDownload = { saveAttachment(attachment, message.body.orEmpty()) }
+                                                )
+                                            } else {
+                                                Text(
+                                                    "المرفق: ${message.body.orEmpty()}\nجاري تحميل بيانات الملف...",
+                                                    color = Muted,
+                                                    fontSize = 12.sp
+                                                )
+                                            }
+                                        }
                                         val messageReactions = reactions.filter { it.messageId == message.id }
                                         if (messageReactions.isNotEmpty()) {
                                             Text(messageReactions.groupBy { it.emoji }.entries.joinToString("  ") { "${it.key} ${it.value.size}" }, color = accentColor, fontSize = 11.sp)
@@ -681,6 +755,100 @@ private fun MyChatApp() {
                     Text(status, color = Muted, textAlign = TextAlign.Center, fontSize = 12.sp)
                 }
             }
+        }
+    }
+}
+
+
+private suspend fun cachedAttachmentBytes(
+    context: android.content.Context,
+    attachment: ChatAttachment
+): ByteArray {
+    val cacheDirectory = File(context.filesDir, "mychat-media")
+    val cacheName = attachment.id.filter { it.isLetterOrDigit() || it == '-' } + ".bin"
+    val cacheFile = File(cacheDirectory, cacheName)
+    if (cacheFile.isFile) {
+        return withContext(Dispatchers.IO) { cacheFile.readBytes() }
+    }
+
+    val bytes = MyChatBackend.downloadAttachment(attachment.objectPath)
+    require(bytes.isNotEmpty() && bytes.size.toLong() == attachment.byteSize) {
+        "الملف الذي تم تنزيله غير مكتمل؛ أعد المحاولة"
+    }
+    withContext(Dispatchers.IO) {
+        cacheDirectory.mkdirs()
+        cacheFile.outputStream().use { it.write(bytes) }
+    }
+    return bytes
+}
+
+@Composable
+private fun AttachmentMessageView(
+    attachment: ChatAttachment,
+    fileName: String,
+    onDownload: () -> Unit
+) {
+    val context = LocalContext.current
+    var imageBytes by remember(attachment.id) { mutableStateOf<ByteArray?>(null) }
+    var loading by remember(attachment.id) { mutableStateOf(false) }
+    var loadError by remember(attachment.id) { mutableStateOf<String?>(null) }
+    var retryKey by remember(attachment.id) { mutableIntStateOf(0) }
+
+    if (attachment.mimeType.startsWith("image/")) {
+        LaunchedEffect(attachment.id, retryKey) {
+            loading = true
+            loadError = null
+            runCatching { cachedAttachmentBytes(context, attachment) }
+                .onSuccess { imageBytes = it }
+                .onFailure { loadError = it.message ?: "تعذر تحميل الصورة" }
+            loading = false
+        }
+        if (imageBytes != null) {
+            AsyncImage(
+                model = imageBytes,
+                contentDescription = fileName,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 100.dp, max = 260.dp)
+                    .clip(RoundedCornerShape(12.dp))
+            )
+        } else if (loading) {
+            Box(
+                Modifier.fillMaxWidth().height(130.dp),
+                contentAlignment = Alignment.Center
+            ) { CircularProgressIndicator(color = Pink) }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(loadError ?: "الصورة غير متاحة", color = Muted, fontSize = 12.sp)
+                TextButton(onClick = { retryKey++ }) { Text("إعادة تحميل الصورة") }
+            }
+        }
+        TextButton(onClick = onDownload) { Text("حفظ الصورة") }
+    } else {
+        Column(
+            Modifier.fillMaxWidth()
+                .background(Color(0x33202030), RoundedCornerShape(10.dp))
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Text(
+                when {
+                    attachment.mimeType.startsWith("video/") -> "فيديو"
+                    attachment.mimeType.startsWith("audio/") -> "ملف صوتي"
+                    else -> "ملف"
+                },
+                color = Pink,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp
+            )
+            Text(fileName.ifBlank { "مرفق" }, color = Color.White, fontSize = 13.sp)
+            Text(
+                String.format(java.util.Locale.getDefault(), "%.1f KB", attachment.byteSize / 1024.0),
+                color = Muted,
+                fontSize = 10.sp
+            )
+            TextButton(onClick = onDownload) { Text("تنزيل الملف") }
         }
     }
 }
