@@ -8,12 +8,15 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Lock
+import io.github.jan.supabase.gotrue.gotrue
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -51,6 +54,8 @@ private fun MyChatApp() {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("مساحة خاصة لشخصين") }
     var profile by remember { mutableStateOf<ChatProfile?>(null) }
+    var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var draft by remember { mutableStateOf("") }
 
     val avatarPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -58,11 +63,14 @@ private fun MyChatApp() {
 
     LaunchedEffect(Unit) {
         runCatching {
-            val session = MyChatBackend.client.auth.currentSessionOrNull()
+            val session = MyChatBackend.client.gotrue.currentSessionOrNull()
             if (session != null) {
-                val user = MyChatBackend.client.auth.retrieveUserForCurrentSession()
+                val user = MyChatBackend.client.gotrue.retrieveUserForCurrentSession()
                 profile = runCatching { MyChatBackend.getProfile(user.id) }.getOrNull()
-                if (profile != null) stage = 2
+                if (profile != null) {
+                    stage = 2
+                    messages = runCatching { MyChatBackend.loadMessages() }.getOrDefault(emptyList())
+                }
             }
         }
     }
@@ -158,8 +166,71 @@ private fun MyChatApp() {
                     }
                     else -> {
                         Text("أهلًا ${profile?.username.orEmpty()}", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-                        Text("تم حفظ جلسة الدخول على الجهاز.", color = Muted, textAlign = TextAlign.Center)
-                        Text("واجهة المحادثة والمزامنة والاتصال غير مكتملة بعد.", color = Pink, textAlign = TextAlign.Center)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("المحادثة", color = Muted)
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching { MyChatBackend.loadMessages() }
+                                        .onSuccess { messages = it }
+                                        .onFailure { status = it.message ?: "تعذر تحديث الرسائل" }
+                                }
+                            }) { Text("تحديث") }
+                        }
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 360.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(messages, key = { it.id }) { message ->
+                                val mine = message.senderId == profile?.userId
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
+                                ) {
+                                    Column(
+                                        Modifier.widthIn(max = 260.dp)
+                                            .background(
+                                                if (mine) Color(0xFF58334A) else Color(0xFF292D3D),
+                                                RoundedCornerShape(18.dp)
+                                            ).padding(horizontal = 14.dp, vertical = 10.dp)
+                                    ) {
+                                        Text(message.body.orEmpty(), color = Color.White)
+                                        Text(
+                                            if (mine) "أنت" else "الطرف الآخر",
+                                            color = Muted, fontSize = 10.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = draft, onValueChange = { draft = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("اكتب رسالة") },
+                            maxLines = 4
+                        )
+                        Button(
+                            enabled = draft.isNotBlank() && !busy,
+                            onClick = {
+                                val senderId = profile?.userId ?: return@Button
+                                val textToSend = draft.trim()
+                                scope.launch {
+                                    busy = true
+                                    runCatching {
+                                        MyChatBackend.sendTextMessage(senderId, textToSend)
+                                        MyChatBackend.loadMessages()
+                                    }.onSuccess {
+                                        messages = it
+                                        draft = ""
+                                        status = "تم إرسال الرسالة"
+                                    }.onFailure {
+                                        status = it.message ?: "تعذر إرسال الرسالة"
+                                    }
+                                    busy = false
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("إرسال") }
+                        Text("الرسائل المحمّلة متاحة بعد حفظها محليًا في مرحلة التخزين دون اتصال.", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
                     }
                 }
                 if (status.isNotBlank()) {
