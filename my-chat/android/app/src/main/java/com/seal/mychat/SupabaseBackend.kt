@@ -4,7 +4,6 @@ import com.seal.mychat.BuildConfig
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.gotrue.GoTrue
 import io.github.jan.supabase.gotrue.gotrue
-import io.github.jan.supabase.gotrue.providers.builtin.Anonymous
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.rpc
@@ -58,7 +57,7 @@ object MyChatBackend {
     suspend fun ensureAnonymousSession(): String {
         val existing = client.gotrue.currentSessionOrNull()
         if (existing != null) {
-            val currentUser = client.auth.retrieveUserForCurrentSession()
+            val currentUser = client.gotrue.retrieveUserForCurrentSession()
             return currentUser.id
         }
         client.auth.signInAnonymously()
