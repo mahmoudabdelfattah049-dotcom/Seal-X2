@@ -7,11 +7,7 @@ create table if not exists public.mc_invite_codes (
   claimed_by uuid unique references auth.users(id) on delete restrict,
   claimed_at timestamptz
 );
-insert into public.mc_invite_codes (code_hash)
-values
-(decode('4aa20910b9c01572adb7e4a2d67c60ba29c3674d28d1a7a495b04f1779bc2b76','hex')),
-(decode('f36c64e253c5b44845b82ed342fd248dca2a7caa6e9d1e86c5c58c530c9a03a9','hex'))
-on conflict (code_hash) do nothing;
+-- Invite digests are provisioned separately using a private database pepper; never commit invite codes or digests to source control.
 
 create table if not exists public.mc_profiles (
   user_id uuid primary key references auth.users(id) on delete restrict,
