@@ -16,16 +16,16 @@ A private two-person Android messenger being developed in this folder. It is iso
 - Supabase Auth anonymous session, PostgREST, Storage, and Realtime client modules.
 - One-time invite onboarding with username and avatar upload.
 - Local SQLite cache with message-body encryption using Android Keystore, plus pending text-message retry.
-- Current chat implementation includes text send, live message insert refresh, edit, soft-delete, reply threading, emoji reaction toggle, per-user pins, read receipts, in-chat search, accent/background colors, bubble radius and font-size controls, and media/document upload (25 MB per file cap).
+- Current chat implementation includes text send, live message refresh, edit, soft-delete, reply threading, emoji reactions, per-user pins, read receipts, in-chat search, appearance controls, media/document upload (25 MB per file), inline image previews, authenticated private-bucket downloads, an app-private media cache, and a save-to-device flow using Android's document picker.
 - Added LiveKit audio/video call client integration and deployed a JWT-protected token Edge Function. Actual calls remain disabled until the three LiveKit server secrets are configured in Supabase.
 
 ## Not implemented / not verified yet
 - Push notifications (requires a Firebase project, Android configuration, and server credentials).
 - Audited end-to-end encryption for chat messages and media. Android Keystore encryption currently protects only the local message-body cache; it is not E2EE.
-- Wallpaper images, full profile editing, and advanced media preview/download handling.
+- Wallpaper images and full profile editing.
 - Audited end-to-end encryption and encrypted media-at-rest from the client.
-- Full theme customization (wallpaper, font and bubble controls) and complete media preview/download handling.
-- Full media preview/download cache and offline media retry.
+- Full theme customization (wallpaper and additional controls).
+- Inline video/audio playback and an integrated document viewer. Non-image attachments can be downloaded to the device and opened with a compatible app.
 - Device-loss recovery for anonymous sessions.
 - Final Android build, device tests, and release APK.
 
