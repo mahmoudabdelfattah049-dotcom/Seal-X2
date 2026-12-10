@@ -1,0 +1,86 @@
+package com.seal.mychat
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+
+class LocalMessageStore(context: Context) :
+    SQLiteOpenHelper(context, "mychat-local.db", null, 1) {
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE cached_messages (
+                id TEXT PRIMARY KEY NOT NULL,
+                sender_id TEXT NOT NULL,
+                body TEXT,
+                message_type TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                pending INTEGER NOT NULL DEFAULT 0
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX cached_messages_created_idx ON cached_messages(created_at)")
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+
+    @Synchronized
+    fun save(message: ChatMessage, pending: Boolean = message.pending) {
+        val values = ContentValues().apply {
+            put("id", message.id)
+            put("sender_id", message.senderId)
+            put("body", message.body)
+            put("message_type", message.messageType)
+            put("created_at", message.createdAt)
+            put("pending", if (pending) 1 else 0)
+        }
+        writableDatabase.insertWithOnConflict(
+            "cached_messages", null, values, SQLiteDatabase.CONFLICT_REPLACE
+        )
+    }
+
+    @Synchronized
+    fun saveAll(messages: List<ChatMessage>) {
+        writableDatabase.beginTransaction()
+        try {
+            messages.forEach { save(it, pending = false) }
+            writableDatabase.setTransactionSuccessful()
+        } finally {
+            writableDatabase.endTransaction()
+        }
+    }
+
+    @Synchronized
+    fun all(): List<ChatMessage> {
+        val result = mutableListOf<ChatMessage>()
+        readableDatabase.rawQuery(
+            "SELECT id,sender_id,body,message_type,created_at,pending FROM cached_messages ORDER BY created_at ASC",
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                result += ChatMessage(
+                    id = cursor.getString(0),
+                    senderId = cursor.getString(1),
+                    body = if (cursor.isNull(2)) null else cursor.getString(2),
+                    messageType = cursor.getString(3),
+                    createdAt = cursor.getString(4),
+                    pending = cursor.getInt(5) == 1
+                )
+            }
+        }
+        return result
+    }
+
+    @Synchronized
+    fun pending(): List<ChatMessage> = all().filter { it.pending }
+
+    @Synchronized
+    fun markSent(id: String) {
+        writableDatabase.update(
+            "cached_messages",
+            ContentValues().apply { put("pending", 0) },
+            "id = ?",
+            arrayOf(id)
+        )
+    }
+}
