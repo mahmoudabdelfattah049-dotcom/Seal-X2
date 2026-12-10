@@ -143,17 +143,13 @@ func _receive_snapshot(snapshot: Dictionary) -> void:
 	match_snapshot_received.emit(snapshot)
 
 func _on_peer_connected(id: int) -> void:
-	peer_joined.emit(id)
 	connected_players[id] = {"id": id, "name": "Player %d" % id, "team": 2, "ready": false}
-	lobby_state["players"] = connected_players.duplicate(true)
-	_receive_lobby_state.rpc(lobby_state)
+	peer_joined.emit(id)
 	connection_status_changed.emit("Player %d connected." % id)
 
 func _on_peer_disconnected(id: int) -> void:
-	peer_left.emit(id)
 	connected_players.erase(id)
-	lobby_state["players"] = connected_players.duplicate(true)
-	_receive_lobby_state.rpc(lobby_state)
+	peer_left.emit(id)
 	connection_status_changed.emit("Player %d left the room." % id)
 
 func _on_connected() -> void:
