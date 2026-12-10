@@ -1,16 +1,22 @@
 # SEAL: SECRET SIGNAL
 
-An isolated Godot 4.3 Android game project for local Wi-Fi multiplayer (no internet service).
+Independent Godot 4.3 Android game project. The intended play mode is local Wi-Fi / phone hotspot multiplayer; no internet game server is used.
 
-## Current prototype scope
-- Independent project under `android/SEAL-SECRET-SIGNAL/`.
-- Procedurally assembled 3D four-sector facility with a central hub.
-- ENet host/client connection on local Wi-Fi, UDP port 24861.
-- Host-side foundation for player-count-based impostor assignment:
-  - 3–6 players: 1 impostor.
-  - 7–10 players: 2 impostors.
-- Round duration options: 90, 120, 300, 600 seconds.
-- Design constants: 45-second meeting, 10-second emergency reopening delay, 5-second kill unlock, 30-second kill cooldown, safe-zone rotation every 25–35 seconds.
+## Implemented prototype systems
+- Procedural 3D Research Facility 01 with four themed wings, central hub, connecting routes, lighting and sector color identity.
+- ENet host/client foundation on UDP port 24861, with a maximum of 10 players.
+- Server-side role assignment: 3–6 players get 1 impostor; 7–10 players get 2.
+- Private role delivery and partner disclosure only to impostors.
+- Private safe-sector indicators for crew; impostors do not receive safe-sector data.
+- Two safe sectors rotate every 25–35 seconds; crew members remaining in a hazardous sector are eliminated after a 10-second grace period.
+- Host-selected round durations: 90, 120, 300 or 600 seconds.
+- Player movement snapshots, abstract player avatars, body creation/report synchronization and emergency meetings.
+- Meeting timer (45 seconds), emergency-button cooldown (10 seconds), kill unlock (5 seconds), and impostor action cooldown (30 seconds).
+- Anonymous anti-camping signal pulses: after prolonged activity in one sector, the sector is announced without identifying the player.
+- Basic round-end checks for crew or impostor victory.
+- On-screen movement buttons intended for touch devices.
 
-## Important
-This is the initial foundation, not a finished playable multiplayer release. Player movement replication, private role delivery, safe-sector replication, elimination, report-body interaction, emergency hub interaction, and Android export/testing are subsequent implementation milestones. The game uses local network sockets and does not require an internet server.
+## Current limitations / validation
+This is an actively developed prototype, not yet a release-ready game. Voting and the exact meeting resolution procedure have intentionally not been invented because those rules still need a design decision. Device-to-device hotspot testing, touch-layout refinement, gameplay balancing, and a successful signed Android export are still required before distributing an APK.
+
+The GitHub Actions workflow is the current Android build check. A successful headless launch is useful validation, but does not prove real multiplayer behavior on physical phones.
