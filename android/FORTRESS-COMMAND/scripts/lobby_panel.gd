@@ -26,10 +26,14 @@ func _ready() -> void:
 	_build()
 
 func _build() -> void:
-	custom_minimum_size = Vector2(420, 560)
+	custom_minimum_size = Vector2(400, 330)
+	var scroll := ScrollContainer.new()
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(scroll)
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 9)
-	add_child(outer)
+	scroll.add_child(outer)
 	var title := Label.new()
 	title.text = "LOCAL HOTSPOT MATCH"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
