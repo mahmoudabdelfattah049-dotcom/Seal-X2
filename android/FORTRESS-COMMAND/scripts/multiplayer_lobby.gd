@@ -3,7 +3,7 @@ extends Control
 signal match_start_requested(config: Dictionary)
 signal lobby_closed
 
-const Network = preload("res://scripts/network_manager.gd")
+const MatchRules = preload("res://scripts/match_rules.gd")
 const PORT := 24567
 
 var mode_option: OptionButton
@@ -236,18 +236,7 @@ func _on_action_requested(sender_id: int, action: Dictionary) -> void:
 	_apply_team_choice(sender_id, int(action.get("team", 2)))
 
 static func split_team_budget(roster: Array, budget: int) -> Array:
-	var result: Array = roster.duplicate(true)
-	var team_sizes: Dictionary = {}
-	for player in result:
-		var team_id := int(player.get("team", 1))
-		team_sizes[team_id] = int(team_sizes.get(team_id, 0)) + 1
-	for i in range(result.size()):
-		var player: Dictionary = result[i]
-		var divisor := maxi(1, int(team_sizes.get(int(player.get("team", 1)), 1)))
-		player["starting_gold"] = int(floor(float(budget) / float(divisor)))
-		player["mine_workers"] = 0
-		result[i] = player
-	return result
+	return MatchRules.split_team_budget(roster, budget)
 
 func _on_start_match() -> void:
 	if not NetworkManager.is_host:
