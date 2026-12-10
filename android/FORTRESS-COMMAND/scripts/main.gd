@@ -1,8 +1,28 @@
 extends Control
 
 const MapViewScript = preload("res://scripts/map_view.gd")
-const STARTING_CASH := 500
-const COSTS := {"tower": 120, "mine": 180, "worker": 80, "barracks": 220, "unit": 100}
+const STARTING_CASH := 650
+const MAX_WORKERS := 12
+const MAX_MINES := 3
+const WORKER_COST := 100
+const MINE_COST := 220
+const WORKER_RATE := 0.8
+const BUILDINGS := {
+	"tower": {"name":"Arrow Tower", "cost":180, "hp":260, "damage":24, "range":0.34, "rate":0.8},
+	"wall": {"name":"Fortified Wall", "cost":90, "hp":650, "damage":0, "range":0.0, "rate":1.0},
+	"barracks": {"name":"Barracks", "cost":260, "hp":420, "damage":0, "range":0.0, "rate":1.0}
+}
+const UNITS := {
+	"recruit": {"name":"Recruit", "role":"Melee", "cost":90, "hp":105, "damage":13, "range":0.10, "rate":1.0, "speed":0.12, "armor":0},
+	"swordsman": {"name":"Swordsman", "role":"Melee", "cost":165, "hp":210, "damage":29, "range":0.12, "rate":0.9, "speed":0.10, "armor":2},
+	"guardian": {"name":"Shield Guard", "role":"Defender", "cost":210, "hp":390, "damage":15, "range":0.10, "rate":1.2, "speed":0.07, "armor":8},
+	"archer": {"name":"Archer", "role":"Ranged", "cost":190, "hp":95, "damage":24, "range":0.34, "rate":1.25, "speed":0.08, "armor":0},
+	"crossbow": {"name":"Crossbow", "role":"Ranged", "cost":285, "hp":125, "damage":43, "range":0.42, "rate":1.65, "speed":0.07, "armor":1},
+	"scout_car": {"name":"Scout Car", "role":"Vehicle", "cost":390, "hp":310, "damage":34, "range":0.27, "rate":0.95, "speed":0.17, "armor":5},
+	"tank": {"name":"Battle Tank", "role":"Heavy Vehicle", "cost":720, "hp":760, "damage":105, "range":0.32, "rate":2.0, "speed":0.065, "armor":18},
+	"apc": {"name":"Armored Carrier", "role":"Support Vehicle", "cost":560, "hp":620, "damage":28, "range":0.23, "rate":1.0, "speed":0.08, "armor":15},
+	"elite": {"name":"Elite Veteran", "role":"Elite", "cost":520, "hp":430, "damage":72, "range":0.22, "rate":0.85, "speed":0.09, "armor":10}
+}
 
 var mode := "COOP"
 var cash := STARTING_CASH
@@ -14,18 +34,21 @@ var enemies: Array[Dictionary] = []
 var structures: Array[Dictionary] = []
 var friendly_units: Array[Dictionary] = []
 var selected_build := "tower"
-var wave_clock := 0.0
+var selected_unit := "recruit"
+var command_stance := "defend"
 var income_clock := 0.0
 var wave_active := false
 var wave_cleared := false
 var tower_clock := 0.0
+var combat_clock := 0.0
+var unit_serial := 0
 var map_view
 var status_label: Label
 var cash_label: Label
 var stage_label: Label
 var base_label: Label
 var message_label: Label
-var build_buttons: Dictionary = {}
+var unit_buttons: Dictionary = {}
 
 func _ready() -> void:
 	_build_interface()
@@ -35,70 +58,97 @@ func _ready() -> void:
 func _build_interface() -> void:
 	var root := VBoxContainer.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_theme_constant_override("separation", 8)
+	root.add_theme_constant_override("separation", 5)
 	root.add_theme_stylebox_override("panel", _panel_style(Color("#101a20")))
 	add_child(root)
 
 	var header := HBoxContainer.new()
-	header.custom_minimum_size.y = 54
+	header.custom_minimum_size.y = 48
 	root.add_child(header)
 	var title := Label.new()
 	title.text = "FORTRESS COMMAND"
-	title.add_theme_font_size_override("font_size", 25)
+	title.add_theme_font_size_override("font_size", 22)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
-	cash_label = _make_label("CASH  $500", 18)
+	cash_label = _make_label("GOLD 650", 16)
 	header.add_child(cash_label)
-	stage_label = _make_label("STAGE  1", 18)
+	stage_label = _make_label("STAGE 1", 16)
 	header.add_child(stage_label)
-	base_label = _make_label("BASE  100%", 18)
+	base_label = _make_label("BASE 100%", 16)
 	header.add_child(base_label)
 
 	var mode_bar := HBoxContainer.new()
 	root.add_child(mode_bar)
 	_add_button(mode_bar, "CO-OP SURVIVAL", func(): _set_mode("COOP"))
 	_add_button(mode_bar, "CONQUEST", func(): _set_mode("PVP"))
-	status_label = _make_label("CO-OP: defend the base together", 15)
+	status_label = _make_label("CO-OP • defend the fortress", 14)
 	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mode_bar.add_child(status_label)
 
 	map_view = MapViewScript.new()
 	map_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	map_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	map_view.custom_minimum_size = Vector2(500, 360)
+	map_view.custom_minimum_size = Vector2(500, 300)
 	map_view.cell_pressed.connect(_on_map_cell_pressed)
 	root.add_child(map_view)
 
-	var build_bar := HBoxContainer.new()
-	build_bar.custom_minimum_size.y = 48
-	root.add_child(build_bar)
-	_add_build_button(build_bar, "TOWER  $120", "tower")
-	_add_build_button(build_bar, "MINE  $180", "mine")
-	_add_build_button(build_bar, "BARRACKS  $220", "barracks")
-	_add_build_button(build_bar, "WORKER  $80", "worker")
-	_add_build_button(build_bar, "TRAIN UNIT  $100", "unit")
+	var economy_bar := HBoxContainer.new()
+	root.add_child(economy_bar)
+	_add_button(economy_bar, "MINE $220", func(): _select_build("mine"))
+	_add_button(economy_bar, "HIRE $100", _buy_worker)
+	_add_button(economy_bar, "TOWER $180", func(): _select_build("tower"))
+	_add_button(economy_bar, "WALL $90", func(): _select_build("wall"))
+	_add_button(economy_bar, "BARRACKS $260", func(): _select_build("barracks"))
+
+	var stance_bar := HBoxContainer.new()
+	root.add_child(stance_bar)
+	_add_button(stance_bar, "DEFEND BASE", func(): _set_stance("defend"))
+	_add_button(stance_bar, "ATTACK ENEMY", func(): _set_stance("attack"))
+	var shop_title := _make_label("ARMY SHOP • choose a unit, then tap the map to deploy", 13)
+	root.add_child(shop_title)
+
+	var shop_scroll := ScrollContainer.new()
+	shop_scroll.custom_minimum_size.y = 58
+	shop_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	shop_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(shop_scroll)
+	var shop := HBoxContainer.new()
+	shop.add_theme_constant_override("separation", 5)
+	shop_scroll.add_child(shop)
+	for key in UNITS.keys():
+		var data: Dictionary = UNITS[key]
+		var button := Button.new()
+		button.text = "%s\n%dG" % [data.name, data.cost]
+		button.custom_minimum_size = Vector2(112, 52)
+		button.pressed.connect(func(): _select_unit(key))
+		shop.add_child(button)
+		unit_buttons[key] = button
 
 	var footer := HBoxContainer.new()
 	root.add_child(footer)
-	message_label = _make_label("Select a structure, then tap an empty tile.", 14)
+	message_label = _make_label("Choose a unit or building, then tap an empty tile.", 13)
 	message_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(message_label)
-	_add_button(footer, "NEXT WAVE", func(): _start_wave(true))
+	_add_button(footer, "NEXT WAVE", func(): _start_wave())
 
 func _process(delta: float) -> void:
 	income_clock += delta
-	if income_clock >= 5.0:
-		income_clock = 0.0
-		cash += mines * workers * 3
+	if income_clock >= 1.0:
+		income_clock -= 1.0
+		cash += int(round(float(workers) * WORKER_RATE))
 		_update_hud()
 	if mode == "COOP" and wave_active:
 		tower_clock += delta
+		combat_clock += delta
 		if tower_clock >= 0.8:
 			tower_clock = 0.0
-			_auto_defend()
+			_tower_attack()
+		if combat_clock >= 0.25:
+			combat_clock = 0.0
+			_update_unit_combat(0.25)
 		for i in range(enemies.size() - 1, -1, -1):
 			var enemy: Dictionary = enemies[i]
-			enemy.progress = float(enemy.get("progress", 0.0)) + delta * (0.018 + stage * 0.00035)
+			enemy.progress = float(enemy.get("progress", 0.0)) + delta * (0.018 + stage * 0.00022)
 			if enemy.progress >= 1.0:
 				base_hp = max(0, base_hp - int(enemy.get("damage", 8)))
 				enemies.remove_at(i)
@@ -107,104 +157,185 @@ func _process(delta: float) -> void:
 		if enemies.is_empty():
 			wave_active = false
 			wave_cleared = true
-			message_label.text = "Wave cleared! Build up, then start the next wave."
+			var reward := 100 + stage * 14
+			cash += reward
+			message_label.text = "WAVE CLEARED • +%d GOLD. Build up, then continue." % reward
 		if base_hp <= 0:
 			wave_active = false
-			message_label.text = "BASE LOST — tap NEXT WAVE to restart the run."
+			message_label.text = "FORTRESS LOST • press NEXT WAVE to restart."
 		map_view.set_battle_state(structures, enemies, friendly_units, stage)
 		_update_hud()
 
-func _auto_defend() -> void:
-	var damage := 0.0
-	for structure in structures:
-		if structure.kind == "tower":
-			damage += 28.0
-	for unit in friendly_units:
-		damage += 12.0
-	if damage <= 0.0 or enemies.is_empty():
+func _tower_attack() -> void:
+	if enemies.is_empty():
 		return
-	var target: Dictionary = enemies[0]
-	target.hp = float(target.get("hp", 100.0)) - damage
-	if target.hp <= 0.0:
-		enemies.remove_at(0)
+	for building in structures:
+		if building.kind != "tower":
+			continue
+		var best_index := -1
+		var best_distance := 999.0
+		for i in range(enemies.size()):
+			var distance := absf(1.0 - float(enemies[i].get("progress", 0.0)) - float(building.get("lane", 0.5)))
+			if distance < float(BUILDINGS.tower.range) and distance < best_distance:
+				best_distance = distance
+				best_index = i
+		if best_index >= 0:
+			_damage_enemy(best_index, float(BUILDINGS.tower.damage))
+
+func _update_unit_combat(delta: float) -> void:
+	for i in range(friendly_units.size()):
+		var unit: Dictionary = friendly_units[i]
+		var target_progress := 0.05 if unit.stance == "defend" else 0.42
+		if unit.stance == "attack":
+			unit.progress = minf(0.82, float(unit.progress) + float(unit.speed) * delta)
+		else:
+			unit.progress = move_toward(float(unit.progress), target_progress, float(unit.speed) * delta)
+		unit.cooldown = maxf(0.0, float(unit.cooldown) - delta)
+		if not enemies.is_empty() and float(unit.cooldown) <= 0.0:
+			var target_index := -1
+			var closest := 999.0
+			for j in range(enemies.size()):
+				var enemy_position := 1.0 - float(enemies[j].get("progress", 0.0))
+				var distance := absf(float(unit.progress) - enemy_position)
+				if distance <= float(unit.range) and distance < closest:
+					closest = distance
+					target_index = j
+			if target_index >= 0:
+				_damage_enemy(target_index, float(unit.damage))
+				unit.cooldown = float(unit.rate)
+		friendly_units[i] = unit
+
+func _damage_enemy(index: int, amount: float) -> void:
+	if index < 0 or index >= enemies.size():
+		return
+	var enemy: Dictionary = enemies[index]
+	enemy.hp = float(enemy.get("hp", 100.0)) - amount
+	if enemy.hp <= 0.0:
+		var reward := int(enemy.get("reward", 12 + stage))
+		cash += reward
+		enemies.remove_at(index)
+		message_label.text = "Enemy defeated • +%d GOLD" % reward
 	else:
-		enemies[0] = target
+		enemies[index] = enemy
 
 func _set_mode(new_mode: String) -> void:
 	mode = new_mode
 	if mode == "COOP":
-		status_label.text = "CO-OP SURVIVAL • defend the shared base"
-		message_label.text = "Co-op wave-defense prototype. Local network lobby is the next milestone."
+		status_label.text = "CO-OP SURVIVAL • shared defense, separate wallets"
+		message_label.text = "Defend the base. Earn gold from workers, kills and cleared waves."
 	else:
-		status_label.text = "CONQUEST • capture forts and grow your economy"
-		message_label.text = "Conquest prototype selected. Each player's wallet will remain independent."
+		status_label.text = "CONQUEST • local PvP mode foundation"
+		message_label.text = "Conquest economy and local match synchronization are the next multiplayer milestone."
 	map_view.set_mode(mode)
 	_update_hud()
 
-func _add_build_button(parent: HBoxContainer, caption: String, kind: String) -> void:
-	var button := Button.new()
-	button.text = caption
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.custom_minimum_size.y = 44
-	button.pressed.connect(func(): _select_build(kind))
-	parent.add_child(button)
-	build_buttons[kind] = button
-
 func _select_build(kind: String) -> void:
 	selected_build = kind
-	message_label.text = "Selected: %s. Tap an empty map tile." % kind.to_upper()
+	selected_unit = ""
+	message_label.text = "Selected %s • tap an empty tile to build." % kind.to_upper()
+
+func _select_unit(key: String) -> void:
+	selected_unit = key
+	selected_build = ""
+	var data: Dictionary = UNITS[key]
+	message_label.text = "Selected %s (%dG) • tap the map to deploy." % [data.name, data.cost]
+
+func _set_stance(value: String) -> void:
+	command_stance = value
+	for i in range(friendly_units.size()):
+		var unit: Dictionary = friendly_units[i]
+		unit.stance = value
+		friendly_units[i] = unit
+	message_label.text = "All troops ordered to %s." % ("defend the base" if value == "defend" else "advance toward the enemy")
+	map_view.set_battle_state(structures, enemies, friendly_units, stage)
 
 func _on_map_cell_pressed(cell: Vector2i) -> void:
-	if selected_build == "worker":
-		_buy_worker()
+	if not selected_unit.is_empty():
+		_deploy_unit(cell)
 		return
-	if selected_build == "unit":
-		_train_unit()
+	if selected_build == "mine":
+		_build_mine(cell)
 		return
-	var cost: int = COSTS.get(selected_build, 999999)
-	if cash < cost:
-		message_label.text = "Not enough cash. Need $%d." % cost
+	if not BUILDINGS.has(selected_build):
+		message_label.text = "Choose a unit or building first."
 		return
+	var data: Dictionary = BUILDINGS[selected_build]
+	if cash < int(data.cost):
+		message_label.text = "Not enough gold. Need %d." % data.cost
+		return
+	if not _valid_build_cell(cell):
+		return
+	cash -= int(data.cost)
+	structures.append({"kind":selected_build, "cell":cell, "lane":float(cell.y) / 8.0, "hp":data.hp})
+	message_label.text = "%s constructed." % data.name
+	_refresh_map()
+	_update_hud()
+
+func _valid_build_cell(cell: Vector2i) -> bool:
 	if cell.x < 2 or cell.x > 9 or cell.y < 1 or cell.y > 6:
-		message_label.text = "That tile is reserved for a base or map boundary."
-		return
+		message_label.text = "Choose a clear tile in the build zone."
+		return false
 	for item in structures:
 		if item.cell == cell:
-			message_label.text = "That tile is already occupied."
-			return
-	cash -= cost
-	structures.append({"kind": selected_build, "cell": cell, "hp": 100})
-	if selected_build == "mine":
-		mines += 1
-	map_view.set_battle_state(structures, enemies, friendly_units, stage)
-	message_label.text = "%s built." % selected_build.capitalize()
+			message_label.text = "That tile is occupied."
+			return false
+	return true
+
+func _build_mine(cell: Vector2i) -> void:
+	if mines >= MAX_MINES:
+		message_label.text = "Mine limit reached (%d)." % MAX_MINES
+		return
+	if cash < MINE_COST:
+		message_label.text = "A mine costs %d gold." % MINE_COST
+		return
+	if not _valid_build_cell(cell):
+		return
+	cash -= MINE_COST
+	mines += 1
+	structures.append({"kind":"mine", "cell":cell, "hp":500})
+	message_label.text = "Mine built. Hire workers to produce gold."
+	_refresh_map()
 	_update_hud()
 
 func _buy_worker() -> void:
-	if mines <= workers:
-		message_label.text = "Build a mine with an available worker slot first."
+	if mines == 0:
+		message_label.text = "Build a mine first."
 		return
-	if cash < COSTS.worker:
-		message_label.text = "Not enough cash for a worker."
+	if workers >= MAX_WORKERS or workers >= mines * 4:
+		message_label.text = "Worker capacity reached. Build another mine (max %d workers)." % MAX_WORKERS
 		return
-	cash -= COSTS.worker
+	if cash < WORKER_COST:
+		message_label.text = "A worker costs %d gold." % WORKER_COST
+		return
+	cash -= WORKER_COST
 	workers += 1
-	message_label.text = "Worker hired. Income is now active."
+	message_label.text = "Worker hired • +%.1f gold/second." % WORKER_RATE
 	_update_hud()
 
-func _train_unit() -> void:
-	if cash < COSTS.unit:
-		message_label.text = "Not enough cash to train a unit."
+func _deploy_unit(cell: Vector2i) -> void:
+	var data: Dictionary = UNITS[selected_unit]
+	if cash < int(data.cost):
+		message_label.text = "Not enough gold for %s." % data.name
 		return
-	cash -= COSTS.unit
-	friendly_units.append({"progress": 0.0, "hp": 100})
-	message_label.text = "Unit trained and assigned to automatic base defense."
+	if cell.x < 1 or cell.x > 10 or cell.y < 1 or cell.y > 6:
+		message_label.text = "Deploy inside your territory."
+		return
+	cash -= int(data.cost)
+	unit_serial += 1
+	friendly_units.append({
+		"id":unit_serial, "key":selected_unit, "name":data.name, "role":data.role,
+		"hp":data.hp, "max_hp":data.hp, "damage":data.damage, "range":data.range,
+		"rate":data.rate, "speed":data.speed, "armor":data.armor,
+		"progress":float(cell.x) / 12.0, "lane":float(cell.y) / 8.0,
+		"stance":command_stance, "cooldown":0.2
+	})
+	message_label.text = "%s deployed • %s order." % [data.name, command_stance.to_upper()]
+	_refresh_map()
 	_update_hud()
-	map_view.set_battle_state(structures, enemies, friendly_units, stage)
 
-func _start_wave(force := false) -> void:
+func _start_wave() -> void:
 	if wave_active:
-		message_label.text = "Finish the current wave first."
+		message_label.text = "Defeat the remaining attackers first."
 		return
 	if base_hp <= 0:
 		base_hp = 100
@@ -216,31 +347,39 @@ func _start_wave(force := false) -> void:
 		friendly_units.clear()
 		enemies.clear()
 		wave_cleared = false
-		message_label.text = "New run started."
+		message_label.text = "New defense run started."
 	elif wave_cleared:
 		stage += 1
 		wave_cleared = false
-	var count := 3 + stage * 2
 	var boss := stage % 10 == 0
+	var count := 3 + stage * 2
 	if boss:
 		count = 1 + int(stage / 10)
 	for i in range(count):
+		var is_boss := boss and i == 0
+		var enemy_hp := 100.0 + stage * 18.0
+		var enemy_damage := 9 + int(stage * 0.8)
+		var enemy_reward := 12 + stage * 2
+		if is_boss:
+			enemy_hp = 1000.0 + stage * 125.0
+			enemy_damage = 32 + stage * 2
+			enemy_reward = 260 + stage * 18
 		enemies.append({
-			"progress": -float(i) * 0.075,
-			"hp": 100.0 + stage * 22.0 if not boss else 900.0 + stage * 95.0,
-			"boss": boss,
-			"damage": 12 + stage if not boss else 35 + stage * 2
+			"progress":-float(i) * 0.075, "hp":enemy_hp, "boss":is_boss,
+			"damage":enemy_damage, "reward":enemy_reward
 		})
 	wave_active = true
-	wave_clock = 0.0
-	message_label.text = "BOSS WAVE %d! Coordinate your defenses." % stage if boss else "Wave %d incoming — protect the base!" % stage
-	map_view.set_battle_state(structures, enemies, friendly_units, stage)
+	message_label.text = "BOSS STAGE %d • prepare your strongest defense!" % stage if boss else "STAGE %d • enemy wave approaching." % stage
+	_refresh_map()
 	_update_hud()
 
+func _refresh_map() -> void:
+	map_view.set_battle_state(structures, enemies, friendly_units, stage)
+
 func _update_hud() -> void:
-	cash_label.text = "CASH  $%d  •  MINES %d  •  WORKERS %d" % [cash, mines, workers]
-	stage_label.text = "STAGE  %d%s" % [stage, "  BOSS" if stage % 10 == 0 else ""]
-	base_label.text = "BASE  %d%%" % base_hp
+	cash_label.text = "GOLD %d (+%.1f/s)" % [cash, float(workers) * WORKER_RATE]
+	stage_label.text = "STAGE %d%s" % [stage, " BOSS" if stage % 10 == 0 else ""]
+	base_label.text = "BASE %d%%" % base_hp
 
 func _make_label(value: String, font_size: int) -> Label:
 	var label := Label.new()
@@ -251,7 +390,7 @@ func _make_label(value: String, font_size: int) -> Label:
 func _add_button(parent: Node, caption: String, callback: Callable) -> void:
 	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size = Vector2(130, 42)
+	button.custom_minimum_size = Vector2(100, 40)
 	button.pressed.connect(callback)
 	parent.add_child(button)
 
