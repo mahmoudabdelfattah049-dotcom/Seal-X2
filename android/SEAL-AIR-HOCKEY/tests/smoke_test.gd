@@ -51,6 +51,29 @@ func _run_tests() -> void:
 		return
 	arena.finger_to_paddle.clear()
 
+	if not _check(arena.PADDLE_RADIUS == 42.0, "Striker radius must use the enlarged collision size"):
+		return
+	var old_position: Vector2 = arena.red_paddles[0]
+	var requested_position := Vector2(240.0, arena.board_rect.get_center().y + 90.0)
+	arena._set_paddle_target(1, 0, requested_position)
+	if not _check(arena.red_paddles[0] == arena.red_targets[0], "Live sensitivity must move the striker immediately"):
+		return
+	if not _check(arena.red_paddles[0] != old_position, "Live sensitivity must update the visible striker position"):
+		return
+
+	var striker: Vector2 = arena.red_paddles[0]
+	arena.puck = striker + Vector2(50.0, 0.0)
+	arena.puck_velocity = Vector2(-120.0, 0.0)
+	arena._collide_paddle(striker, 1, Vector2.ZERO)
+	if not _check(arena.puck_velocity.x > 0.0, "An approaching puck must bounce away from the striker"):
+		return
+	if not _check(arena.puck.distance_to(striker) >= arena.PADDLE_RADIUS + arena.PUCK_RADIUS, "Collision resolution must separate overlapping puck and striker"):
+		return
+	var bounced_velocity: Vector2 = arena.puck_velocity
+	arena._collide_paddle(striker, 1, Vector2.ZERO)
+	if not _check(arena.puck_velocity.is_equal_approx(bounced_velocity), "A separated puck must not receive repeated collision impulses"):
+		return
+
 	arena._capture_replay(0.081)
 	if not _check(arena.replay_frames.size() == 1, "Replay capture must store a frame"):
 		return
