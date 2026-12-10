@@ -30,6 +30,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.util.UUID
 
 private val Ink = Color(0xFF10121B)
 private val Panel = Color(0xFF1B1E2B)
@@ -47,6 +49,7 @@ class MainActivity : ComponentActivity() {
 private fun MyChatApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val localStore = remember { LocalMessageStore(context) }
     var code by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var avatarUri by remember { mutableStateOf<android.net.Uri?>(null) }
@@ -62,6 +65,7 @@ private fun MyChatApp() {
     ) { uri -> avatarUri = uri }
 
     LaunchedEffect(Unit) {
+        messages = localStore.all()
         runCatching {
             val session = MyChatBackend.client.gotrue.currentSessionOrNull()
             if (session != null) {
@@ -69,7 +73,14 @@ private fun MyChatApp() {
                 profile = runCatching { MyChatBackend.getProfile(user.id) }.getOrNull()
                 if (profile != null) {
                     stage = 2
-                    messages = runCatching { MyChatBackend.loadMessages() }.getOrDefault(emptyList())
+                    runCatching {
+                        localStore.pending().forEach { pending ->
+                            MyChatBackend.sendTextMessage(pending)
+                            localStore.markSent(pending.id)
+                        }
+                        localStore.saveAll(MyChatBackend.loadMessages())
+                    }
+                    messages = localStore.all()
                 }
             }
         }
@@ -170,9 +181,19 @@ private fun MyChatApp() {
                             Text("المحادثة", color = Muted)
                             TextButton(onClick = {
                                 scope.launch {
-                                    runCatching { MyChatBackend.loadMessages() }
-                                        .onSuccess { messages = it }
-                                        .onFailure { status = it.message ?: "تعذر تحديث الرسائل" }
+                                    runCatching {
+                                        localStore.pending().forEach { pending ->
+                                            MyChatBackend.sendTextMessage(pending)
+                                            localStore.markSent(pending.id)
+                                        }
+                                        localStore.saveAll(MyChatBackend.loadMessages())
+                                    }.onSuccess {
+                                        messages = localStore.all()
+                                        status = "تم تحديث المحادثة"
+                                    }.onFailure {
+                                        messages = localStore.all()
+                                        status = "عرض النسخة المحفوظة على الجهاز"
+                                    }
                                 }
                             }) { Text("تحديث") }
                         }
@@ -213,17 +234,29 @@ private fun MyChatApp() {
                             onClick = {
                                 val senderId = profile?.userId ?: return@Button
                                 val textToSend = draft.trim()
+                                val localMessage = ChatMessage(
+                                    id = UUID.randomUUID().toString(),
+                                    senderId = senderId,
+                                    body = textToSend,
+                                    messageType = "text",
+                                    createdAt = Instant.now().toString(),
+                                    pending = true
+                                )
                                 scope.launch {
                                     busy = true
+                                    localStore.save(localMessage, pending = true)
+                                    messages = localStore.all()
+                                    draft = ""
                                     runCatching {
-                                        MyChatBackend.sendTextMessage(senderId, textToSend)
-                                        MyChatBackend.loadMessages()
+                                        MyChatBackend.sendTextMessage(localMessage)
+                                        localStore.markSent(localMessage.id)
+                                        localStore.saveAll(MyChatBackend.loadMessages())
                                     }.onSuccess {
-                                        messages = it
-                                        draft = ""
+                                        messages = localStore.all()
                                         status = "تم إرسال الرسالة"
                                     }.onFailure {
-                                        status = it.message ?: "تعذر إرسال الرسالة"
+                                        messages = localStore.all()
+                                        status = "اتحفظت على الجهاز وهتتبعت لما الاتصال يرجع"
                                     }
                                     busy = false
                                 }
