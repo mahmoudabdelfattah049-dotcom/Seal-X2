@@ -25,7 +25,7 @@ const UNITS := {
 }
 
 var mode := "COOP"
-var cash := STARTING_CASH
+var cash: float = STARTING_CASH
 var mines := 0
 var workers := 0
 var stage := 1
@@ -135,7 +135,7 @@ func _process(delta: float) -> void:
 	income_clock += delta
 	if income_clock >= 1.0:
 		income_clock -= 1.0
-		cash += int(round(float(workers) * WORKER_RATE))
+		cash += float(workers) * WORKER_RATE
 		_update_hud()
 	if mode == "COOP" and wave_active:
 		tower_clock += delta
@@ -377,7 +377,7 @@ func _refresh_map() -> void:
 	map_view.set_battle_state(structures, enemies, friendly_units, stage)
 
 func _update_hud() -> void:
-	cash_label.text = "GOLD %d (+%.1f/s)" % [cash, float(workers) * WORKER_RATE]
+	cash_label.text = "GOLD %d (+%.1f/s)" % [int(floor(cash)), float(workers) * WORKER_RATE]
 	stage_label.text = "STAGE %d%s" % [stage, " BOSS" if stage % 10 == 0 else ""]
 	base_label.text = "BASE %d%%" % base_hp
 
