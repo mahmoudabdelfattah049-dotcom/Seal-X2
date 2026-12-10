@@ -745,23 +745,29 @@ func _on_network_match_started(config: Dictionary) -> void:
 	friendly_units.clear()
 	player_economy.clear()
 	team_wall_levels.clear()
-	var mine_cells := [Vector2i(2, 1), Vector2i(2, 3), Vector2i(3, 1), Vector2i(3, 3), Vector2i(9, 1), Vector2i(9, 3), Vector2i(8, 1), Vector2i(8, 3)]
-	var mine_index := 0
+	var team_mine_slots: Dictionary = {}
 	for player in config.get("players", []):
 		var player_id := int(player.get("id", 0))
 		var team_id := int(player.get("team", 1))
 		player_economy[player_id] = {"team":team_id, "cash":int(player.get("starting_gold", 0)), "workers":0, "mine_hp":900.0, "mine_max_hp":900.0, "base_hp":2000, "wall_level":1}
 		if not team_wall_levels.has(team_id):
 			team_wall_levels[team_id] = 1
-		var mine_cell: Vector2i = mine_cells[mine_index % mine_cells.size()]
-		if team_id == 2:
-			mine_cell = Vector2i(11 - mine_cell.x, mine_cell.y)
+		var slot := int(team_mine_slots.get(team_id, 0))
+		team_mine_slots[team_id] = slot + 1
+		var mine_cell := Vector2i(2, 1)
+		if team_id == 1:
+			var left_cells := [Vector2i(2, 1), Vector2i(2, 3), Vector2i(3, 1), Vector2i(3, 3)]
+			mine_cell = left_cells[slot % left_cells.size()]
+		elif team_id == 2:
+			var right_cells := [Vector2i(9, 1), Vector2i(9, 3), Vector2i(8, 1), Vector2i(8, 3)]
+			mine_cell = right_cells[slot % right_cells.size()]
 		elif team_id == 3:
-			mine_cell = Vector2i(3 if mine_index % 2 == 0 else 6, 1 + int(mine_index / 2))
-		elif team_id == 4:
-			mine_cell = Vector2i(3 if mine_index % 2 == 0 else 6, 6 - int(mine_index / 2))
+			var top_cells := [Vector2i(3, 1), Vector2i(6, 1), Vector2i(3, 2), Vector2i(6, 2)]
+			mine_cell = top_cells[slot % top_cells.size()]
+		else:
+			var bottom_cells := [Vector2i(3, 6), Vector2i(6, 6), Vector2i(3, 5), Vector2i(6, 5)]
+			mine_cell = bottom_cells[slot % bottom_cells.size()]
 		structures.append({"kind":"mine", "cell":mine_cell, "lane":float(mine_cell.y) / 8.0, "hp":900.0, "max_hp":900.0, "complete":true, "build_remaining":0.0, "owner_id":player_id, "team":team_id})
-		mine_index += 1
 	if player_economy.has(local_player_id):
 		var local_data: Dictionary = player_economy[local_player_id]
 		cash = float(local_data.cash)
