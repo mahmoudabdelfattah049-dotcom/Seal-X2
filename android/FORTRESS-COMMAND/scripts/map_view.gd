@@ -32,10 +32,16 @@ func _draw() -> void:
 			draw_rect(rect, Color("#426052"), false, 1.0)
 			if (x * 7 + y * 11) % 9 == 0 and x > 1 and x < 10:
 				draw_circle(rect.position + rect.size * 0.5, min(cell_w, cell_h) * 0.07, Color("#55785a"))
-	_draw_base(Vector2(cell_w * 0.55, cell_h * 3.0), cell_w, cell_h, Color("#4c9be8"), "ALLY BASE")
-	draw_line(Vector2(cell_w * 1.8, cell_h * 4.0), Vector2(cell_w * 5.8, cell_h * 4.0), Color("#8aa69a"), 2.0)
 	if mode == "PVP":
-		_draw_base(Vector2(cell_w * 10.2, cell_h * 3.0), cell_w, cell_h, Color("#e36b58"), "RIVAL")
+		_draw_base(Vector2(cell_w * 0.05, cell_h * 3.1), cell_w, cell_h, Color("#4c9be8"), "TEAM 1")
+		_draw_base(Vector2(cell_w * 10.65, cell_h * 3.1), cell_w, cell_h, Color("#e36b58"), "TEAM 2")
+		_draw_base(Vector2(cell_w * 5.35, cell_h * 0.05), cell_w, cell_h, Color("#d5ad45"), "TEAM 3")
+		_draw_base(Vector2(cell_w * 5.35, cell_h * 6.1), cell_w, cell_h, Color("#58a879"), "TEAM 4")
+		draw_circle(Vector2(cell_w * 6.0, cell_h * 4.0), min(cell_w, cell_h) * 0.12, Color("#e7e0bf"))
+		draw_string(ThemeDB.fallback_font, Vector2(cell_w * 6.0 - 30, cell_h * 4.0 - 8), "MEET", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#172126"))
+	else:
+		_draw_base(Vector2(cell_w * 0.55, cell_h * 3.0), cell_w, cell_h, Color("#4c9be8"), "ALLY BASE")
+		draw_line(Vector2(cell_w * 1.8, cell_h * 4.0), Vector2(cell_w * 5.8, cell_h * 4.0), Color("#8aa69a"), 2.0)
 
 	for item in structures:
 		var c: Vector2i = item.cell
@@ -61,9 +67,10 @@ func _draw() -> void:
 
 	for i in range(friendly_units.size()):
 		var unit: Dictionary = friendly_units[i]
-		var pos := Vector2((float(unit.get("progress", 0.05)) * 10.0 + 1.0) * cell_w, float(unit.get("lane", 0.5)) * ROWS * cell_h)
+		var pos := Vector2(float(unit.get("x", (float(unit.get("progress", 0.05)) * 10.0 + 1.0))), float(unit.get("y", float(unit.get("lane", 0.5)) * ROWS))) * Vector2(cell_w, cell_h)
 		var role: String = unit.get("role", "Melee")
-		var color := Color("#8ed0ff") if role == "Ranged" else Color("#f3cf75") if role.contains("Vehicle") else Color("#a8e0b0") if role == "Defender" else Color("#d5c2ff")
+		var team_id := int(unit.get("team", 1))
+		var color := Color("#8ed0ff") if team_id == 1 else Color("#f18a78") if team_id == 2 else Color("#f3cf75") if team_id == 3 else Color("#82d49b")
 		var radius := min(cell_w, cell_h) * (0.23 if role.contains("Heavy") else 0.16)
 		draw_circle(pos, radius, color)
 		draw_circle(pos, radius, Color("#f5f8fa"), false, 1.5)
