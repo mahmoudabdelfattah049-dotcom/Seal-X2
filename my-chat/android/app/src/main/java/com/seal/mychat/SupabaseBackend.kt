@@ -91,6 +91,7 @@ data class ChatAttachment(
     @SerialName("object_path") val objectPath: String,
     @SerialName("mime_type") val mimeType: String,
     @SerialName("byte_size") val byteSize: Long,
+    @SerialName("created_at") val createdAt: String,
     @SerialName("deleted_at") val deletedAt: String? = null
 )
 
