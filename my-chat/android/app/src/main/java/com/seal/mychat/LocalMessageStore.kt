@@ -36,7 +36,7 @@ class LocalMessageStore(context: Context) :
         val values = ContentValues().apply {
             put("id", message.id)
             put("sender_id", message.senderId)
-            put("body", message.body)
+            put("body", LocalMessageCrypto.encrypt(message.body))
             put("message_type", message.messageType)
             put("created_at", message.createdAt)
             put("pending", if (pending) 1 else 0)
@@ -71,7 +71,7 @@ class LocalMessageStore(context: Context) :
                 result += ChatMessage(
                     id = cursor.getString(0),
                     senderId = cursor.getString(1),
-                    body = if (cursor.isNull(2)) null else cursor.getString(2),
+                    body = if (cursor.isNull(2)) null else LocalMessageCrypto.decrypt(cursor.getString(2)),
                     messageType = cursor.getString(3),
                     createdAt = cursor.getString(4),
                     pending = cursor.getInt(5) == 1,
