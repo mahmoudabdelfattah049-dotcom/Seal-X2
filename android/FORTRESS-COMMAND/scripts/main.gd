@@ -1352,7 +1352,7 @@ func _restart_network_ai_match() -> void:
 		team_wall_levels[team_id] = 1
 		team_base_hp[team_id] = 2000
 		team_eliminated[team_id] = false
-		var mine_cell := Vector2i(3, 2) if team_id == 1 else Vector2i(8, 2) if team_id == 2 else Vector2i(5, 1) if team_id == 3 else Vector2i(5, 6)
+		var mine_cell := Vector2i(3, 2) if team_id == 1 else Vector2i(8, 2) if team_id == 2 else Vector2i(4, 1) if team_id == 3 else Vector2i(4, 6)
 		structures.append({"kind":"mine", "cell":mine_cell, "lane":float(mine_cell.y) / 8.0, "hp":900.0, "max_hp":900.0, "complete":true, "build_remaining":0.0, "owner_id":player_id, "team":team_id})
 	if player_economy.has(local_player_id):
 		var local_data: Dictionary = player_economy[local_player_id]
@@ -1432,7 +1432,7 @@ func _update_computer_opponent() -> void:
 		if int(building.get("team", 0)) == bot_team and building.kind == "tower":
 			tower_count += 1
 	if tower_count < 2 and float(bot.cash) >= int(BUILDINGS["tower"].cost):
-		var tower_cells: Array[Vector2i] = [Vector2i(3, 3), Vector2i(4, 4)] if bot_team == 1 else [Vector2i(8, 3), Vector2i(7, 4)] if bot_team == 2 else [Vector2i(5, 2), Vector2i(7, 2)] if bot_team == 3 else [Vector2i(5, 5), Vector2i(7, 5)]
+		var tower_cells: Array[Vector2i] = [Vector2i(3, 3), Vector2i(4, 4)] if bot_team == 1 else [Vector2i(8, 3), Vector2i(7, 4)] if bot_team == 2 else [Vector2i(3, 2), Vector2i(8, 2)] if bot_team == 3 else [Vector2i(3, 5), Vector2i(8, 5)]
 		for cell in tower_cells:
 			var occupied := false
 			for building in structures:
