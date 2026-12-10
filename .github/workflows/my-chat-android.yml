@@ -33,6 +33,12 @@ jobs:
       - name: Build debug APK
         working-directory: my-chat/android
         run: gradle --no-daemon assembleDebug
+      - name: Verify APK package and signature
+        working-directory: my-chat/android
+        run: |
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | head -n 3
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
