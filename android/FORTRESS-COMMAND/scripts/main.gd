@@ -19,7 +19,7 @@ var income_clock := 0.0
 var wave_active := false
 var wave_cleared := false
 var tower_clock := 0.0
-var map_view: Control
+var map_view
 var status_label: Label
 var cash_label: Label
 var stage_label: Label
