@@ -790,7 +790,11 @@ private suspend fun cachedAttachmentBytes(
     val cacheName = attachment.id.filter { it.isLetterOrDigit() || it == '-' } + ".bin"
     val cacheFile = File(cacheDirectory, cacheName)
     if (cacheFile.isFile) {
-        return withContext(Dispatchers.IO) { cacheFile.readBytes() }
+        val cached = withContext(Dispatchers.IO) { cacheFile.readBytes() }
+        if (cached.isNotEmpty() && cached.size.toLong() == attachment.byteSize) {
+            return cached
+        }
+        withContext(Dispatchers.IO) { cacheFile.delete() }
     }
 
     val bytes = MyChatBackend.downloadAttachment(attachment.objectPath)
