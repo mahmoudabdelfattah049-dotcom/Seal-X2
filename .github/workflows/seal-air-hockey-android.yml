@@ -88,11 +88,21 @@ jobs:
         working-directory: android/SEAL-AIR-HOCKEY
         run: timeout 90s godot --headless --path . --script res://tests/smoke_test.gd
 
-      - name: Export Android APK
+      - name: Export and sign Android APK
         working-directory: android/SEAL-AIR-HOCKEY
         run: |
+          set -euo pipefail
           mkdir -p build
-          godot --headless --verbose --path . --export-debug "Android" build/SEAL-AIR-HOCKEY.apk
+          godot --headless --verbose --path . --export-debug "Android" build/SEAL-AIR-HOCKEY-unsigned.apk
+          test -s build/SEAL-AIR-HOCKEY-unsigned.apk
+          "$ANDROID_HOME/build-tools/34.0.0/zipalign" -f -p 4 build/SEAL-AIR-HOCKEY-unsigned.apk build/SEAL-AIR-HOCKEY-aligned.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" sign \
+            --ks "$HOME/.android/debug.keystore" \
+            --ks-key-alias androiddebugkey \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --out build/SEAL-AIR-HOCKEY.apk \
+            build/SEAL-AIR-HOCKEY-aligned.apk
           test -s build/SEAL-AIR-HOCKEY.apk
           unzip -t build/SEAL-AIR-HOCKEY.apk
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose build/SEAL-AIR-HOCKEY.apk
