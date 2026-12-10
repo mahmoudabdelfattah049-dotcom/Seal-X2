@@ -213,10 +213,10 @@ func _receive_packet(packet: Dictionary) -> void:
 	if not is_host or multiplayer.multiplayer_peer == null:
 		return
 	var sender := multiplayer.get_remote_sender_id()
-	if sender <= 1 or match_running:
+	if sender <= 1:
 		return
 	if not players.has(sender):
-		if players.size() >= MAX_PLAYERS:
+		if match_running or players.size() >= MAX_PLAYERS:
 			return
 		players[sender] = _make_player(sender, "Player %d" % sender, 2, false)
 	var packet_type := str(packet.get("type", ""))
