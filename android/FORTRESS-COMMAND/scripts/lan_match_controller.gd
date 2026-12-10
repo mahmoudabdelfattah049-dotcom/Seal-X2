@@ -473,7 +473,3 @@ func get_view_state(local_team: int) -> Dictionary:
 func get_player_team(player_id: int) -> int:
 	var player: Dictionary = players.get(str(player_id), {})
 	return int(player.get("team", 1))
-
-func get_player_team(player_id: int) -> int:
-	var player: Dictionary = players.get(str(player_id), {})
-	return int(player.get("team", 1))
