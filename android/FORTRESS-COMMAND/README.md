@@ -8,7 +8,9 @@ A 2D, landscape-first Android real-time strategy game prototype built with Godot
 
 ## Current implemented prototype slice
 - 2D tactical grid with touch placement.
-- Buildable gold mines, arrow towers, walls and barracks.
+- Buildable gold mines, arrow towers, walls, barracks, command forts and cannon towers.
+- Construction timers with a maximum of two simultaneous non-wall construction jobs per player; wall placement is instant.
+- Building health and construction progress are shown on the tactical map.
 - Mine economy: each worker generates **0.8 gold per second**. Each mine supports up to four workers; the match-wide cap is three mines and twelve workers per player.
 - Mine construction costs 220 gold; each worker costs 100 gold.
 - Additional gold comes from defeating attackers and clearing waves. Bosses pay a larger reward.
@@ -20,6 +22,8 @@ A 2D, landscape-first Android real-time strategy game prototype built with Godot
   - Boss Warden and Siege Colossus (expensive late-game units)
 - Select a unit and tap the map to deploy it. Global orders switch deployed units between **Defend** and **Attack**.
 - Enemy waves scale by stage, with a boss encounter every tenth stage.
+- Enemies can now attack nearby friendly units and completed structures; friendly units lose health and can be defeated.
+- Starting fortress health is 2,000 HP.
 - Local ENet host/join connection primitives are present in scripts/network_manager.gd.
 
 ## Economy tuning (initial balance)
@@ -34,7 +38,7 @@ A 2D, landscape-first Android real-time strategy game prototype built with Godot
 These are starting balance values and should be tuned through repeated playtests.
 
 ## Important status and limitations
-This repository contains an evolving prototype, **not a finished multiplayer game**. The current playable slice focuses on local single-player survival mechanics, economy, unit purchasing/deployment, and map rendering. The Conquest button is a mode placeholder; full PvP rules, team lobby, per-player synchronized wallets, fort capture, pathfinding, complete vehicle behavior, unit damage/death, and host-authoritative multiplayer synchronization still need implementation and testing. The ENet file currently provides connection primitives, not a complete synchronized match.
+This repository contains an evolving prototype, **not a finished multiplayer game**. The current prototype focuses on offline single-player survival mechanics, economy, construction, unit purchasing/deployment, and an initial enemy combat loop. The Conquest button is a mode placeholder; full PvP rules, team lobby, per-player synchronized wallets, fort capture, team-specific single-lane routes and central meeting point, target-team orders, border fortifications and upgrades, robust pathfinding, complete vehicle behavior, balance, and host-authoritative multiplayer synchronization still need implementation and testing. The current combat loop is an early prototype and requires playtesting. The ENet file currently provides connection primitives, not a complete synchronized match.
 
 ## Run in Godot
 1. Install Godot 4.3 or newer.
