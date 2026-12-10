@@ -10,11 +10,11 @@ Independent Godot 4.3 Android game project. The intended play mode is local Wi-F
 - Private safe-sector indicators for crew; impostors do not receive safe-sector data.
 - Two safe sectors rotate every 25–35 seconds; crew members remaining in a hazardous sector are eliminated after a 10-second grace period.
 - Host-selected round durations: 90, 120, 300 or 600 seconds.
-- Player movement snapshots, abstract player avatars, body creation/report synchronization and emergency meetings.
+- Player movement snapshots, abstract player avatars, server-side wall blocking with corner sliding, body creation/report synchronization and emergency meetings.
 - Meeting timer (45 seconds), emergency-button cooldown (10 seconds), kill unlock (5 seconds), and impostor action cooldown (30 seconds).
 - Anonymous anti-camping signal pulses: after prolonged activity in one sector, the sector is announced without identifying the player.
 - Provisional round-end checks (crew wins when no impostors remain; impostors win when their alive count reaches the crew count). These thresholds are prototype placeholders pending player approval.
-- On-screen movement buttons intended for touch devices, plus automatic display of the host device local IPv4 addresses to simplify hotspot joining.
+- On-screen movement buttons intended for touch devices, automatic display of the host device local IPv4 addresses to simplify hotspot joining, and synchronized round/meeting timers across clients.
 
 ## Current limitations / validation
 This is an actively developed prototype, not yet a release-ready game. Voting and the exact meeting resolution procedure have intentionally not been invented because those rules still need a design decision. Device-to-device hotspot testing, touch-layout refinement, gameplay balancing, and a successful signed Android export are still required before distributing an APK.
