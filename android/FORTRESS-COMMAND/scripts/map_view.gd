@@ -71,11 +71,13 @@ func _draw() -> void:
 		var enemy: Dictionary = enemies[i]
 		var p := clampf(float(enemy.get("progress", 0.0)), 0.0, 1.0)
 		var pos := Vector2(cell_w * (10.7 - p * 8.8), cell_h * (3.0 + sin(p * 8.0 + i) * 1.2))
-		var radius := min(cell_w, cell_h) * (0.29 if enemy.get("boss", false) else 0.16)
+		var radius := min(cell_w, cell_h) * (0.38 if enemy.get("final_boss", false) else 0.29 if enemy.get("boss", false) else 0.16)
 		draw_circle(pos, radius, Color("#e95c53") if not enemy.get("boss", false) else Color("#a944d6"))
 		draw_circle(pos, radius, Color("#ffd7ce"), false, 2.0)
-		var hp_ratio := clampf(float(enemy.get("hp", 1)) / (1000.0 + stage * 125.0 if enemy.get("boss", false) else 100.0 + stage * 18.0), 0.0, 1.0)
+		var hp_ratio := clampf(float(enemy.get("hp", 1)) / maxf(1.0, float(enemy.get("max_hp", 100.0))), 0.0, 1.0)
 		draw_rect(Rect2(pos + Vector2(-radius, -radius - 5), Vector2(radius * 2.0 * hp_ratio, 3)), Color("#ef8c80"))
+		if enemy.get("final_boss", false):
+			draw_string(ThemeDB.fallback_font, pos + Vector2(-42, -radius - 10), "SIEGE TITAN", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#f6d0ff"))
 	draw_string(ThemeDB.fallback_font, Vector2(12, 22), "TACTICAL MAP • STAGE %d" % stage, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#eaf2e9"))
 
 func _draw_base(pos: Vector2, cw: float, ch: float, color: Color, caption: String) -> void:
