@@ -112,3 +112,18 @@ with check (
   and (storage.foldername(name))[1] = (select auth.uid())::text
   and (public.mc_pair_has_consented() or (storage.foldername(name))[2] = 'profile')
 );
+
+-- Attachment inserts must reach clients in the same Realtime stream as messages.
+do $
+begin
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'mc_attachments'
+  ) then
+    alter publication supabase_realtime add table public.mc_attachments;
+  end if;
+end
+$;
