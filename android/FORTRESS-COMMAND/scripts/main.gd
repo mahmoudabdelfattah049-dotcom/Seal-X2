@@ -188,6 +188,7 @@ func _process(delta: float) -> void:
 			if match_state_clock >= 0.5:
 				match_state_clock = 0.0
 				_broadcast_match_state()
+				_update_hud()
 	else:
 		income_clock += delta
 		if income_clock >= 1.0:
@@ -699,6 +700,7 @@ func _on_host_requested(player_name: String) -> void:
 		lobby_panel.set_lobby(NetworkManager.get_lobby_snapshot())
 
 func _on_join_requested(host_ip: String, player_name: String) -> void:
+	NetworkManager.set_local_profile(player_name, 1)
 	var result: Error = NetworkManager.join_game(host_ip, NetworkManager.DEFAULT_PORT, player_name)
 	if result == OK:
 		lobby_panel.set_host_controls(false)
@@ -755,9 +757,9 @@ func _on_network_match_started(config: Dictionary) -> void:
 		if team_id == 2:
 			mine_cell = Vector2i(11 - mine_cell.x, mine_cell.y)
 		elif team_id == 3:
-			mine_cell = Vector2i(mine_cell.y + 2, 1)
+			mine_cell = Vector2i(3 if mine_index % 2 == 0 else 6, 1 + int(mine_index / 2))
 		elif team_id == 4:
-			mine_cell = Vector2i(mine_cell.y + 2, 6)
+			mine_cell = Vector2i(3 if mine_index % 2 == 0 else 6, 6 - int(mine_index / 2))
 		structures.append({"kind":"mine", "cell":mine_cell, "lane":float(mine_cell.y) / 8.0, "hp":900.0, "max_hp":900.0, "complete":true, "build_remaining":0.0, "owner_id":player_id, "team":team_id})
 		mine_index += 1
 	if player_economy.has(local_player_id):
@@ -823,9 +825,12 @@ func _apply_multiplayer_action(sender_id: int, action: Dictionary) -> void:
 
 func _apply_remote_build(sender_id: int, data: Dictionary, action: Dictionary) -> void:
 	var kind := str(action.get("building", ""))
+	var cell_data: Array = action.get("cell", [])
+	if kind == "wall_arrow" or kind == "wall_launcher":
+		_apply_remote_wall_weapon(sender_id, data, cell_data, kind)
+		return
 	if not BUILDINGS.has(kind):
 		return
-	var cell_data: Array = action.get("cell", [])
 	if cell_data.size() != 2:
 		return
 	var cell := Vector2i(int(cell_data[0]), int(cell_data[1]))
@@ -841,6 +846,10 @@ func _apply_remote_build(sender_id: int, data: Dictionary, action: Dictionary) -
 		inside_zone = cell.y >= 4 and cell.y <= 6
 	if not inside_zone or cell.x < 1 or cell.x > 10 or cell.y < 1 or cell.y > 6:
 		return
+	if kind == "wall":
+		var on_border := (team_id == 1 and cell.x == 5) or (team_id == 2 and cell.x == 6) or (team_id == 3 and cell.y == 3) or (team_id == 4 and cell.y == 4)
+		if not on_border:
+			return
 	for building in structures:
 		if building.cell == cell:
 			return
@@ -899,8 +908,12 @@ func _on_network_state(state: Dictionary) -> void:
 		return
 	player_economy = state.get("players", {})
 	team_wall_levels = state.get("team_wall_levels", {})
-	structures = state.get("structures", [])
-	friendly_units = state.get("units", [])
+	structures.clear()
+	for building in state.get("structures", []):
+		structures.append(building)
+	friendly_units.clear()
+	for unit in state.get("units", []):
+		friendly_units.append(unit)
 	stage = int(state.get("stage", 1))
 	if player_economy.has(local_player_id):
 		var data: Dictionary = player_economy[local_player_id]
@@ -910,3 +923,30 @@ func _on_network_state(state: Dictionary) -> void:
 		wall_level = int(team_wall_levels.get(int(data.get("team", 1)), 1))
 	_refresh_map()
 	_update_hud()
+
+func _apply_remote_wall_weapon(sender_id: int, data: Dictionary, cell_data: Array, weapon_type: String) -> void:
+	if cell_data.size() != 2:
+		return
+	var cell := Vector2i(int(cell_data[0]), int(cell_data[1]))
+	var team_id := int(data.team)
+	var wall_index := -1
+	for i in range(structures.size()):
+		var wall: Dictionary = structures[i]
+		if wall.kind == "wall" and wall.cell == cell and int(wall.get("team", 0)) == team_id and wall.get("complete", true):
+			wall_index = i
+			break
+	if wall_index < 0:
+		return
+	var cost := 120 if weapon_type == "wall_arrow" else 300
+	if not str(structures[wall_index].get("weapon", "")).is_empty() or float(data.cash) < cost:
+		return
+	data.cash = float(data.cash) - cost
+	player_economy[sender_id] = data
+	var wall: Dictionary = structures[wall_index]
+	wall.weapon = "arrows" if weapon_type == "wall_arrow" else "launcher"
+	wall.weapon_damage = 22.0 if weapon_type == "wall_arrow" else 78.0
+	wall.weapon_range = 0.34 if weapon_type == "wall_arrow" else 0.43
+	wall.weapon_rate = 0.85 if weapon_type == "wall_arrow" else 2.0
+	wall.weapon_cd = 0.0
+	structures[wall_index] = wall
+	_broadcast_match_state()
