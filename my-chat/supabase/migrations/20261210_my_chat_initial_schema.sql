@@ -8,6 +8,15 @@ create table if not exists public.mc_invite_codes (
   claimed_at timestamptz
 );
 -- Invite digests are provisioned separately using a private database pepper; never commit invite codes or digests to source control.
+create table if not exists public.mc_invite_pepper (
+  singleton boolean primary key default true check (singleton = true),
+  pepper bytea not null
+);
+alter table public.mc_invite_pepper enable row level security;
+revoke all on public.mc_invite_pepper from public, anon, authenticated;
+insert into public.mc_invite_pepper(singleton, pepper)
+values (true, extensions.gen_random_bytes(32))
+on conflict (singleton) do nothing;
 
 create table if not exists public.mc_profiles (
   user_id uuid primary key references auth.users(id) on delete restrict,
@@ -108,6 +117,7 @@ as $$
 declare
   v_uid uuid := auth.uid();
   v_invite_id smallint;
+  v_pepper bytea;
 begin
   if v_uid is null then raise exception 'Authentication required'; end if;
   if coalesce(auth.jwt() ->> 'is_anonymous','false') <> 'true' then
@@ -119,8 +129,14 @@ begin
   if char_length(trim(coalesce(p_username,''))) < 2 or char_length(trim(p_username)) > 32 then
     raise exception 'Username must be 2-32 characters';
   end if;
+  if p_avatar_path is not null and p_avatar_path not like v_uid::text || '/profile/%' then
+    raise exception 'Invalid avatar path';
+  end if;
+  select pepper into v_pepper from public.mc_invite_pepper where singleton = true;
+  if v_pepper is null then raise exception 'Invite service is not configured'; end if;
   update public.mc_invite_codes set claimed_by = v_uid, claimed_at = now()
-  where code_hash = extensions.digest(p_code, 'sha256') and claimed_by is null
+  where code_hash = extensions.digest(convert_to(p_code,'UTF8') || v_pepper, 'sha256')
+    and claimed_by is null
   returning id into v_invite_id;
   if v_invite_id is null then raise exception 'Invalid or already used invite code'; end if;
   insert into public.mc_profiles(user_id, invite_id, username, avatar_path)
