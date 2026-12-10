@@ -17,6 +17,9 @@ import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Lock
 import io.github.jan.supabase.gotrue.gotrue
+import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.postgresChangeFlow
+import io.github.jan.supabase.realtime.realtime
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -82,6 +85,27 @@ private fun MyChatApp() {
                     }
                     messages = localStore.all()
                 }
+            }
+        }
+    }
+
+    LaunchedEffect(stage, profile?.userId) {
+        if (stage == 2) {
+            val channel = MyChatBackend.client.realtime.createChannel("my-chat-live")
+            val changes = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
+                table = "mc_messages"
+            }
+            try {
+                MyChatBackend.client.realtime.connect()
+                channel.join(blockUntilJoined = true)
+                changes.collect {
+                    runCatching { MyChatBackend.loadMessages() }.onSuccess { remote ->
+                        localStore.saveAll(remote)
+                        messages = localStore.all()
+                    }
+                }
+            } finally {
+                runCatching { channel.leave() }
             }
         }
     }
