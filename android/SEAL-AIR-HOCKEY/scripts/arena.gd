@@ -10,7 +10,7 @@ const BLUE := Color("#6688A8")
 const TABLE := Color("#111416")
 const LINE := Color("#756346")
 const PUCK_RADIUS := 14.0
-const PADDLE_RADIUS := 27.0
+const PADDLE_RADIUS := 42.0
 
 var mode_name := "Classic Match"
 var play_style := "Clean Play"
@@ -25,6 +25,7 @@ var visual_theme := "Royal Gold"
 var puck_skin := "Pearl"
 var paddle_skin := "Classic"
 var control_sensitivity := 1.0
+var live_sensitivity := true
 var puck_player: AudioStreamPlayer
 var goal_player: AudioStreamPlayer
 var crowd_player: AudioStreamPlayer
@@ -36,6 +37,8 @@ var red_paddles: Array[Vector2] = []
 var blue_paddles: Array[Vector2] = []
 var red_targets: Array[Vector2] = []
 var blue_targets: Array[Vector2] = []
+var red_paddle_velocities: Array[Vector2] = []
+var blue_paddle_velocities: Array[Vector2] = []
 var red_score := 0
 var blue_score := 0
 var finished := false
@@ -230,6 +233,12 @@ func _setup_paddles() -> void:
 		red_targets.append(Vector2.ZERO)
 		blue_paddles.append(Vector2.ZERO)
 		blue_targets.append(Vector2.ZERO)
+	red_paddle_velocities.resize(red_paddles.size())
+	blue_paddle_velocities.resize(blue_paddles.size())
+	for i in red_paddle_velocities.size():
+		red_paddle_velocities[i] = Vector2.ZERO
+	for i in blue_paddle_velocities.size():
+		blue_paddle_velocities[i] = Vector2.ZERO
 
 func _setup_obstacles() -> void:
 	obstacles = [
@@ -254,18 +263,22 @@ func reset_round() -> void:
 		var xoff := -48.0 if i == 0 else 48.0
 		red_paddles[i] = Vector2(center.x + xoff, board_rect.end.y - (115.0 if i == 0 else 175.0))
 		red_targets[i] = red_paddles[i]
+		red_paddle_velocities[i] = Vector2.ZERO
 	for i in blue_paddles.size():
 		var xoff := -48.0 if i == 0 else 48.0
 		blue_paddles[i] = Vector2(center.x + xoff, board_rect.position.y + (115.0 if i == 0 else 175.0))
 		blue_targets[i] = blue_paddles[i]
+		blue_paddle_velocities[i] = Vector2.ZERO
 	puck_velocity = Vector2(_rng.randf_range(-160, 160), 320.0 * (1 if _rng.randf() > 0.5 else -1))
 	rally_hits = 0
 	queue_redraw()
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if finished or paused:
 		return
 	if opponent == "Network" and not _network_manager().is_host:
+		_move_paddles(delta)
+		queue_redraw()
 		return
 	elapsed += delta
 	if play_style == "Challenge Play":
@@ -325,13 +338,41 @@ func _update_ai(delta: float) -> void:
 		blue_targets[0] = Vector2(clampf(target_x, board_rect.position.x + 38, board_rect.end.x - 38), clampf(home_y, board_rect.position.y + 38, board_rect.position.y + board_rect.size.y * 0.44))
 
 func _move_paddles(delta: float) -> void:
+	var safe_delta := maxf(delta, 0.0001)
 	for i in red_paddles.size():
-		red_paddles[i] = red_paddles[i].move_toward(red_targets[i], 740.0 * control_sensitivity * delta)
-	var blue_speed := ai_speed if opponent == "Computer" or mode_name == "Tournament" else 620.0 * control_sensitivity
+		var previous := red_paddles[i]
+		if live_sensitivity:
+			red_paddles[i] = red_targets[i]
+		else:
+			red_paddles[i] = red_paddles[i].move_toward(red_targets[i], 1100.0 * control_sensitivity * delta)
+		var measured_velocity := (red_paddles[i] - previous) / safe_delta
+		if measured_velocity.length_squared() > 1.0:
+			red_paddle_velocities[i] = measured_velocity.limit_length(2400.0)
+		else:
+			red_paddle_velocities[i] = red_paddle_velocities[i].move_toward(Vector2.ZERO, 3600.0 * delta)
+	var blue_speed := ai_speed if opponent == "Computer" or mode_name == "Tournament" else 1100.0 * control_sensitivity
 	for i in blue_paddles.size():
-		blue_paddles[i] = blue_paddles[i].move_toward(blue_targets[i], blue_speed * delta)
+		var previous := blue_paddles[i]
+		if live_sensitivity and opponent != "Computer" and mode_name != "Tournament":
+			blue_paddles[i] = blue_targets[i]
+		else:
+			blue_paddles[i] = blue_paddles[i].move_toward(blue_targets[i], blue_speed * delta)
+		var measured_velocity := (blue_paddles[i] - previous) / safe_delta
+		if measured_velocity.length_squared() > 1.0:
+			blue_paddle_velocities[i] = measured_velocity.limit_length(2400.0)
+		else:
+			blue_paddle_velocities[i] = blue_paddle_velocities[i].move_toward(Vector2.ZERO, 3600.0 * delta)
 
 func _update_puck(delta: float) -> void:
+	var required_steps := ceili(puck_velocity.length() * delta / maxf(PUCK_RADIUS * 0.45, 1.0))
+	var steps := clampi(required_steps, 1, 8)
+	var step_delta := delta / float(steps)
+	for step in steps:
+		_update_puck_substep(step_delta)
+		if finished:
+			break
+
+func _update_puck_substep(delta: float) -> void:
 	puck += puck_velocity * delta
 	puck_velocity = puck_velocity.move_toward(Vector2.ZERO, 2.0 * delta)
 	puck_velocity = puck_velocity.limit_length(1180.0)
@@ -341,10 +382,10 @@ func _update_puck(delta: float) -> void:
 		_play_puck_sound()
 		puck.x = clampf(puck.x, board_rect.position.x + r, board_rect.end.x - r)
 	_check_goal_or_wall()
-	for p in red_paddles:
-		_collide_paddle(p, 1)
-	for p in blue_paddles:
-		_collide_paddle(p, -1)
+	for i in red_paddles.size():
+		_collide_paddle(red_paddles[i], 1, red_paddle_velocities[i])
+	for i in blue_paddles.size():
+		_collide_paddle(blue_paddles[i], -1, blue_paddle_velocities[i])
 	if play_style == "Challenge Play":
 		for obstacle in obstacles:
 			var rect := Rect2(board_rect.position + obstacle.position * board_rect.size, obstacle.size * board_rect.size)
@@ -429,9 +470,10 @@ func _collide_bonus_puck(index: int, paddle: Vector2, team: int, puck_position: 
 		var normal := difference.normalized()
 		if normal.length_squared() < 0.01:
 			normal = Vector2.UP if team == 1 else Vector2.DOWN
-		bonus_velocities[index] = bonus_velocities[index].bounce(normal) + normal * 110.0
-		puck_position = paddle + normal * (PADDLE_RADIUS + PUCK_RADIUS + 1.0)
-		_play_puck_sound()
+		if bonus_velocities[index].dot(normal) < 0.0:
+			bonus_velocities[index] = (bonus_velocities[index].bounce(normal) + normal * 70.0).limit_length(1100.0)
+			_play_puck_sound()
+		puck_position = paddle + normal * (PADDLE_RADIUS + PUCK_RADIUS + 0.75)
 	return puck_position
 
 func _check_goal_or_wall() -> void:
@@ -459,19 +501,23 @@ func _on_goal() -> void:
 	if red_score >= target_score or blue_score >= target_score:
 		finished = true
 
-func _collide_paddle(p: Vector2, team: int) -> void:
+func _collide_paddle(p: Vector2, team: int, paddle_velocity: Vector2 = Vector2.ZERO) -> void:
 	var difference := puck - p
-	var distance := difference.length()
-	if distance < PADDLE_RADIUS + PUCK_RADIUS:
-		var normal := difference.normalized()
-		if normal.length_squared() < 0.01:
-			normal = Vector2.UP if team == 1 else Vector2.DOWN
-		puck_velocity = puck_velocity.bounce(normal) + normal * 125.0
+	var min_distance := PADDLE_RADIUS + PUCK_RADIUS
+	var distance_squared := difference.length_squared()
+	if distance_squared >= min_distance * min_distance:
+		return
+	var normal := difference / sqrt(maxf(distance_squared, 0.0001))
+	if distance_squared < 0.0001:
+		normal = Vector2.UP if team == 1 else Vector2.DOWN
+	var relative_velocity := puck_velocity - paddle_velocity
+	if relative_velocity.dot(normal) < 0.0:
+		var reflected := relative_velocity.bounce(normal)
+		puck_velocity = (reflected + paddle_velocity * 0.72 + normal * 70.0).limit_length(1180.0)
 		_play_puck_sound()
-		puck_velocity = puck_velocity.limit_length(1180.0)
-		puck = p + normal * (PADDLE_RADIUS + PUCK_RADIUS + 1.0)
 		last_hit_team = team
 		rally_hits += 1
+	puck = p + normal * (min_distance + 0.75)
 
 func _reset_puck(direction: int) -> void:
 	puck = board_rect.get_center()
@@ -558,16 +604,26 @@ func _nearest_paddle(pos: Vector2, paddles: Array[Vector2], team: int) -> int:
 func _set_paddle_target(team: int, index: int, pos: Vector2) -> void:
 	if opponent == "Network" and not _network_manager().is_host:
 		_network_manager().send_paddle_input(team, index, pos)
-	if team == 1 and index < red_targets.size():
-		red_targets[index] = Vector2(
-			clampf(pos.x, board_rect.position.x + 38, board_rect.end.x - 38),
-			clampf(pos.y, board_rect.get_center().y + 18, board_rect.end.y - 38)
+	var safe_delta := maxf(get_physics_process_delta_time(), 0.016)
+	if team == 1 and index >= 0 and index < red_targets.size():
+		var target := Vector2(
+			clampf(pos.x, board_rect.position.x + PADDLE_RADIUS, board_rect.end.x - PADDLE_RADIUS),
+			clampf(pos.y, board_rect.get_center().y + PADDLE_RADIUS, board_rect.end.y - PADDLE_RADIUS)
 		)
-	elif team == 0 and index < blue_targets.size():
-		blue_targets[index] = Vector2(
-			clampf(pos.x, board_rect.position.x + 38, board_rect.end.x - 38),
-			clampf(pos.y, board_rect.position.y + 38, board_rect.get_center().y - 18)
+		red_targets[index] = target
+		if live_sensitivity:
+			red_paddle_velocities[index] = ((target - red_paddles[index]) / safe_delta).limit_length(2400.0)
+			red_paddles[index] = target
+	elif team == 0 and index >= 0 and index < blue_targets.size():
+		var target := Vector2(
+			clampf(pos.x, board_rect.position.x + PADDLE_RADIUS, board_rect.end.x - PADDLE_RADIUS),
+			clampf(pos.y, board_rect.position.y + PADDLE_RADIUS, board_rect.get_center().y - PADDLE_RADIUS)
 		)
+		blue_targets[index] = target
+		if live_sensitivity:
+			blue_paddle_velocities[index] = ((target - blue_paddles[index]) / safe_delta).limit_length(2400.0)
+			blue_paddles[index] = target
+	queue_redraw()
 
 func _capture_replay(delta: float) -> void:
 	replay_accumulator += delta
