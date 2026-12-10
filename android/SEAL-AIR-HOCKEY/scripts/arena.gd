@@ -9,8 +9,8 @@ const RED := Color("#B85D57")
 const BLUE := Color("#6688A8")
 const TABLE := Color("#111416")
 const LINE := Color("#756346")
-const PUCK_RADIUS := 14.0
-const PADDLE_RADIUS := 42.0
+const PUCK_RADIUS := 19.0
+const PADDLE_RADIUS := 84.0
 
 var mode_name := "Classic Match"
 var play_style := "Clean Play"
@@ -57,6 +57,8 @@ var elapsed := 0.0
 var network_accumulator := 0.0
 var network_state_received := false
 var ai_speed := 500.0
+var ai_decision_timer := 0.0
+var ai_error_offset := 0.0
 var replay_frames: Array[Dictionary] = []
 var replay_accumulator := 0.0
 var result_emitted := false
@@ -299,43 +301,72 @@ func _physics_process(delta: float) -> void:
 func _update_ai(delta: float) -> void:
 	if opponent != "Computer" and mode_name != "Tournament":
 		return
-	var speed := 330.0
-	var error := 65.0
+	var speed := 280.0
+	var error := 88.0
 	match difficulty:
 		"Beginner":
-			speed = 230.0
-			error = 105.0
+			speed = 280.0
+			error = 88.0
 		"Advanced":
-			speed = 410.0
-			error = 48.0
+			speed = 520.0
+			error = 34.0
 		"Professional":
-			speed = 500.0
-			error = 22.0
+			speed = 790.0
+			error = 10.0
 		"Legend":
-			speed = 590.0
-			error = 9.0
+			speed = 1120.0
+			error = 1.5
+		"Impossible":
+			speed = 1550.0
+			error = 0.0
 	ai_speed = speed
+	ai_decision_timer -= delta
+	if ai_decision_timer <= 0.0:
+		ai_decision_timer = 0.22 if difficulty == "Beginner" else 0.09
+		ai_error_offset = _rng.randf_range(-error, error)
 	var tracked_puck := puck
+	var tracked_velocity := puck_velocity
 	var threat_distance := absf(puck.y - board_rect.position.y)
-	for extra_puck in bonus_pucks:
-		if extra_puck.y < board_rect.get_center().y:
-			var distance_to_goal := absf(extra_puck.y - board_rect.position.y)
+	for i in bonus_pucks.size():
+		if bonus_pucks[i].y < board_rect.get_center().y:
+			var distance_to_goal := absf(bonus_pucks[i].y - board_rect.position.y)
 			if distance_to_goal < threat_distance:
-				tracked_puck = extra_puck
+				tracked_puck = bonus_pucks[i]
+				tracked_velocity = bonus_velocities[i]
 				threat_distance = distance_to_goal
-	var target_x := tracked_puck.x + _rng.randf_range(-error, error)
-	var home_y := board_rect.position.y + 112.0
-	if tracked_puck.y < board_rect.get_center().y:
-		home_y = clampf(tracked_puck.y + 45.0, board_rect.position.y + 65.0, board_rect.position.y + board_rect.size.y * 0.43)
+	var top_limit := board_rect.position.y + PADDLE_RADIUS
+	var bottom_limit := board_rect.get_center().y - PADDLE_RADIUS
+	var home_y := clampf(board_rect.position.y + PADDLE_RADIUS + 34.0, top_limit, bottom_limit)
+	var target_x := tracked_puck.x
+	var target_y := home_y
+	if tracked_puck.y < board_rect.get_center().y and tracked_velocity.y < -25.0:
+		var intercept_y := top_limit + PUCK_RADIUS + 2.0
+		var time_to_intercept := maxf(0.0, (intercept_y - tracked_puck.y) / tracked_velocity.y)
+		var projected_x := tracked_puck.x + tracked_velocity.x * time_to_intercept
+		target_x = _predict_reflected_x(projected_x)
+	elif tracked_puck.y < board_rect.get_center().y and tracked_velocity.y > 20.0:
+		target_x = tracked_puck.x
+		target_y = clampf(tracked_puck.y - PADDLE_RADIUS - PUCK_RADIUS - 3.0, top_limit, bottom_limit)
+	elif tracked_puck.y < board_rect.get_center().y:
+		target_x = tracked_puck.x
 	for i in blue_targets.size():
-		var x_offset := -48.0 if i == 0 else 48.0
-		var y_offset := 0.0 if i == 0 else 45.0
+		var x_offset := -PADDLE_RADIUS * 0.55 if i == 0 else PADDLE_RADIUS * 0.55
+		var y_offset := 0.0 if i == 0 else PADDLE_RADIUS * 1.05
 		blue_targets[i] = Vector2(
-			clampf(target_x + x_offset, board_rect.position.x + 38, board_rect.end.x - 38),
-			clampf(home_y + y_offset, board_rect.position.y + 38, board_rect.position.y + board_rect.size.y * 0.44)
+			clampf(target_x + x_offset + ai_error_offset, board_rect.position.x + PADDLE_RADIUS, board_rect.end.x - PADDLE_RADIUS),
+			clampf(target_y + y_offset, top_limit, bottom_limit)
 		)
 	if mode_name == "Team Battle" and team_format == "2v1" and blue_targets.size() > 0:
-		blue_targets[0] = Vector2(clampf(target_x, board_rect.position.x + 38, board_rect.end.x - 38), clampf(home_y, board_rect.position.y + 38, board_rect.position.y + board_rect.size.y * 0.44))
+		blue_targets[0] = Vector2(clampf(target_x + ai_error_offset, board_rect.position.x + PADDLE_RADIUS, board_rect.end.x - PADDLE_RADIUS), clampf(target_y, top_limit, bottom_limit))
+
+func _predict_reflected_x(projected_x: float) -> float:
+	var left := board_rect.position.x + PADDLE_RADIUS + PUCK_RADIUS
+	var right := board_rect.end.x - PADDLE_RADIUS - PUCK_RADIUS
+	var span := maxf(right - left, 1.0)
+	var offset := fposmod(projected_x - left, span * 2.0)
+	if offset > span:
+		return right - (offset - span)
+	return left + offset
 
 func _move_local_network_paddle(delta: float) -> void:
 	var slot: Vector2i = _network_manager().local_slot()
@@ -391,7 +422,7 @@ func _move_paddles(delta: float) -> void:
 
 func _update_puck(delta: float) -> void:
 	var required_steps := ceili(puck_velocity.length() * delta / maxf(PUCK_RADIUS * 0.45, 1.0))
-	var steps := clampi(required_steps, 1, 8)
+	var steps := clampi(required_steps, 1, 14)
 	var step_delta := delta / float(steps)
 	for step in steps:
 		_update_puck_substep(step_delta)
@@ -400,8 +431,8 @@ func _update_puck(delta: float) -> void:
 
 func _update_puck_substep(delta: float) -> void:
 	puck += puck_velocity * delta
-	puck_velocity = puck_velocity.move_toward(Vector2.ZERO, 2.0 * delta)
-	puck_velocity = puck_velocity.limit_length(1180.0)
+	puck_velocity = puck_velocity.move_toward(Vector2.ZERO, 0.35 * delta)
+	puck_velocity = puck_velocity.limit_length(1900.0)
 	var r := PUCK_RADIUS
 	if puck.x < board_rect.position.x + r or puck.x > board_rect.end.x - r:
 		puck_velocity.x *= -1.0
@@ -538,8 +569,10 @@ func _collide_paddle(p: Vector2, team: int, paddle_velocity: Vector2 = Vector2.Z
 		normal = Vector2.UP if team == 1 else Vector2.DOWN
 	var relative_velocity := puck_velocity - paddle_velocity
 	if relative_velocity.dot(normal) < 0.0:
+		var impact_speed := maxf(0.0, -relative_velocity.dot(normal))
 		var reflected := relative_velocity.bounce(normal)
-		puck_velocity = (reflected + paddle_velocity * 0.72 + normal * 70.0).limit_length(1180.0)
+		var strike_boost := 85.0 + impact_speed * 0.48
+		puck_velocity = (reflected + paddle_velocity * 0.94 + normal * strike_boost).limit_length(1900.0)
 		_play_puck_sound()
 		last_hit_team = team
 		rally_hits += 1
