@@ -2,6 +2,7 @@ extends Control
 
 const MapViewScript = preload("res://scripts/map_view.gd")
 const MultiplayerLobbyScript = preload("res://scripts/multiplayer_lobby.gd")
+const LanControllerScript = preload("res://scripts/lan_match_controller.gd")
 const STARTING_CASH := 900
 const MAX_CONCURRENT_BUILDS := 2
 const MAX_WORKERS_PER_PLAYER := 12
@@ -63,6 +64,7 @@ var lan_local_team := 1
 var lan_wallets: Dictionary = {}
 var lan_workers: Dictionary = {}
 var lan_snapshot_clock := 0.0
+var lan_controller
 
 func _ready() -> void:
 	_build_interface()
@@ -165,14 +167,16 @@ func _build_interface() -> void:
 	_add_button(footer, "RESTART RUN", _restart_run)
 
 func _process(delta: float) -> void:
-	if lan_match_active and not NetworkManager.is_host:
+	if lan_match_active:
+		if NetworkManager.is_host and is_instance_valid(lan_controller):
+			lan_controller.tick(delta)
+			lan_snapshot_clock += delta
+			if lan_snapshot_clock >= 0.12:
+				lan_snapshot_clock = 0.0
+				_publish_lan_snapshot()
+				_refresh_lan_view()
 		return
 	_tick_construction(delta)
-	if lan_match_active:
-		lan_snapshot_clock += delta
-		if lan_snapshot_clock >= 0.2:
-			lan_snapshot_clock = 0.0
-			_publish_lan_snapshot()
 	income_clock += delta
 	if income_clock >= 1.0:
 		income_clock -= 1.0
@@ -403,6 +407,9 @@ func _select_unit(key: String) -> void:
 	message_label.text = "Selected %s (%dG) • tap the map to deploy." % [data.name, data.cost]
 
 func _set_stance(value: String) -> void:
+	if lan_match_active:
+		_submit_lan_action({"type":"stance", "stance":value})
+		return
 	command_stance = value
 	for i in range(friendly_units.size()):
 		var unit: Dictionary = friendly_units[i]
@@ -412,6 +419,14 @@ func _set_stance(value: String) -> void:
 	map_view.set_battle_state(structures, enemies, friendly_units, stage)
 
 func _on_map_cell_pressed(cell: Vector2i) -> void:
+	if lan_match_active:
+		if not selected_unit.is_empty():
+			_submit_lan_action({"type":"deploy_unit", "unit":selected_unit, "cell":cell})
+		elif BUILDINGS.has(selected_build):
+			_submit_lan_action({"type":"build", "building":selected_build, "cell":cell})
+		else:
+			message_label.text = "Choose a unit or building first."
+		return
 	if lan_match_active and not NetworkManager.is_host:
 		if not selected_unit.is_empty():
 			NetworkManager.request_action({"type":"deploy_unit", "unit":selected_unit, "cell":cell})
@@ -488,6 +503,9 @@ func _install_wall_weapon(cell: Vector2i, weapon_type: String) -> void:
 	_update_hud()
 
 func _buy_worker() -> void:
+	if lan_match_active:
+		_submit_lan_action({"type":"hire_worker"})
+		return
 	if lan_match_active and not NetworkManager.is_host:
 		NetworkManager.request_action({"type":"hire_worker"})
 		return
@@ -506,6 +524,9 @@ func _buy_worker() -> void:
 	_update_hud()
 
 func _upgrade_wall() -> void:
+	if lan_match_active:
+		_submit_lan_action({"type":"upgrade_wall"})
+		return
 	if lan_match_active and not NetworkManager.is_host:
 		NetworkManager.request_action({"type":"upgrade_wall"})
 		return
@@ -567,113 +588,69 @@ func _on_lan_match_started(config: Dictionary) -> void:
 	lan_match_config = config.duplicate(true)
 	lan_match_active = true
 	lan_local_player_id = multiplayer.get_unique_id()
-	lan_local_team = 1
-	lan_wallets.clear()
-	lan_workers.clear()
-	for player in lan_match_config.get("players", []):
-		var player_id := int(player.get("id", 0))
-		lan_wallets[str(player_id)] = int(player.get("starting_gold", 0))
-		lan_workers[str(player_id)] = 0
-		if player_id == lan_local_player_id:
-			lan_local_team = int(player.get("team", 1))
-			cash = float(player.get("starting_gold", STARTING_CASH))
-			workers = 0
+	lan_controller = LanControllerScript.new()
+	lan_controller.setup(lan_match_config)
+	lan_local_team = lan_controller.get_player_team(lan_local_player_id)
+	NetworkManager.action_requested.connect(_on_lan_action_requested)
+	NetworkManager.match_snapshot_received.connect(_apply_lan_snapshot)
 	mode = "PVP"
 	stage = 1
-	base_hp = 2000
-	wall_level = 1
-	structures.clear()
-	enemies.clear()
-	friendly_units.clear()
-	for player in lan_match_config.get("players", []):
-		var player_id := int(player.get("id", 0))
-		var team_id := int(player.get("team", 1))
-		var slot := maxi(0, player_id - 1)
-		var mine_cell := Vector2i(2 + (slot % 2), 2 + (slot % 4)) if team_id == 1 else Vector2i(9 - (slot % 2), 2 + (slot % 4))
-		structures.append({"kind":"mine", "owner_id":player_id, "team_id":team_id, "cell":mine_cell, "lane":float(mine_cell.y) / 8.0, "hp":900.0, "max_hp":900.0, "complete":true, "build_remaining":0.0})
-	mines = 1
-	workers = 0
 	wave_active = true
 	wave_cleared = false
 	campaign_complete = false
 	map_view.set_mode("PVP")
 	status_label.text = "LAN MATCH • %s • TEAM %d" % [str(lan_match_config.get("mode", "MATCH")), lan_local_team]
-	message_label.text = "Match settings received. Team starting budget is split evenly between teammates. LAN combat sync is being connected."
-	NetworkManager.action_requested.connect(_on_lan_action_requested)
-	NetworkManager.match_snapshot_received.connect(_apply_lan_snapshot)
-	_update_hud()
-	_refresh_map()
+	message_label.text = "Match started. Team budget was split equally between its players. Each player owns a separate mine and wallet."
+	_refresh_lan_view()
 	if NetworkManager.is_host:
 		_publish_lan_snapshot()
 
 func _on_lan_action_requested(sender_id: int, action: Dictionary) -> void:
-	if not lan_match_active or not NetworkManager.is_host:
+	if not lan_match_active or not NetworkManager.is_host or not is_instance_valid(lan_controller):
 		return
-	var player_data: Dictionary = {}
-	for player in lan_match_config.get("players", []):
-		if int(player.get("id", 0)) == sender_id:
-			player_data = player
-			break
-	if player_data.is_empty():
+	if lan_controller.command(sender_id, action):
+		_publish_lan_snapshot()
+		_refresh_lan_view()
+
+func _submit_lan_action(action: Dictionary) -> void:
+	if not lan_match_active:
 		return
-	var key := str(sender_id)
-	var saved_cash := cash
-	var saved_workers := workers
-	var saved_team := lan_local_team
-	cash = float(lan_wallets.get(key, 0))
-	workers = int(lan_workers.get(key, 0))
-	lan_local_team = int(player_data.get("team", 1))
-	match str(action.get("type", "")):
-		"hire_worker": _buy_worker()
-		"upgrade_wall": _upgrade_wall()
-		"deploy_unit":
-			selected_unit = str(action.get("unit", ""))
-			if UNITS.has(selected_unit): _deploy_unit(action.get("cell", Vector2i.ZERO))
-		"build":
-			selected_build = str(action.get("building", ""))
-			if BUILDINGS.has(selected_build): _on_map_cell_pressed(action.get("cell", Vector2i.ZERO))
-		"stance": _set_stance(str(action.get("stance", "defend")))
-	lan_wallets[key] = int(cash)
-	lan_workers[key] = workers
-	cash = saved_cash
-	workers = saved_workers
-	lan_local_team = saved_team
-	_update_hud()
-	_publish_lan_snapshot()
+	if NetworkManager.is_host:
+		if lan_controller.command(lan_local_player_id, action):
+			_publish_lan_snapshot()
+			_refresh_lan_view()
+	else:
+		NetworkManager.request_action(action)
 
 func _publish_lan_snapshot() -> void:
-	if not lan_match_active or not NetworkManager.is_host:
-		return
-	NetworkManager.broadcast_snapshot({
-		"cash_by_player": lan_wallets.duplicate(true),
-		"workers_by_player": lan_workers.duplicate(true),
-		"structures": structures.duplicate(true),
-		"enemies": enemies.duplicate(true),
-		"friendly_units": friendly_units.duplicate(true),
-		"stage": stage,
-		"base_hp": base_hp,
-		"wall_level": wall_level,
-		"wave_active": wave_active,
-		"wave_cleared": wave_cleared
-	})
+	if lan_match_active and NetworkManager.is_host and is_instance_valid(lan_controller):
+		NetworkManager.broadcast_snapshot(lan_controller.get_snapshot())
 
 func _apply_lan_snapshot(snapshot: Dictionary) -> void:
-	if not lan_match_active or NetworkManager.is_host:
+	if not lan_match_active or NetworkManager.is_host or not is_instance_valid(lan_controller):
 		return
-	lan_wallets = snapshot.get("cash_by_player", {}).duplicate(true)
-	lan_workers = snapshot.get("workers_by_player", {}).duplicate(true)
-	cash = float(lan_wallets.get(str(lan_local_player_id), cash))
-	workers = int(lan_workers.get(str(lan_local_player_id), workers))
-	structures.assign(snapshot.get("structures", []))
-	enemies.assign(snapshot.get("enemies", []))
-	friendly_units.assign(snapshot.get("friendly_units", []))
-	stage = int(snapshot.get("stage", stage))
-	base_hp = int(snapshot.get("base_hp", base_hp))
-	wall_level = int(snapshot.get("wall_level", wall_level))
-	wave_active = bool(snapshot.get("wave_active", wave_active))
-	wave_cleared = bool(snapshot.get("wave_cleared", wave_cleared))
-	_refresh_map()
-	_update_hud()
+	lan_controller.load_snapshot(snapshot)
+	_refresh_lan_view()
+
+func _refresh_lan_view() -> void:
+	if not is_instance_valid(lan_controller):
+		return
+	var view: Dictionary = lan_controller.get_view_state(lan_local_team)
+	map_view.set_battle_state(view.structures, view.enemies, view.friendly_units, 1)
+	cash = float(lan_controller.wallets.get(str(lan_local_player_id), 0.0))
+	workers = int(lan_controller.workers.get(str(lan_local_player_id), 0))
+	var mine_is_alive := bool(lan_controller.mine_alive.get(str(lan_local_player_id), false))
+	var income := float(workers) * WORKER_RATE if mine_is_alive else 0.0
+	cash_label.text = "GOLD %d • WORKERS %d/12 (+%.1f/s)" % [int(floor(cash)), workers, income]
+	var team_hp := int(lan_controller.team_base_hp.get(str(lan_local_team), 2000.0))
+	var enemy_team := 2 if lan_local_team == 1 else 1
+	var enemy_hp := int(lan_controller.team_base_hp.get(str(enemy_team), 2000.0))
+	base_label.text = "BASE %d • ENEMY %d" % [team_hp, enemy_hp]
+	var level := int(lan_controller.team_wall_level.get(str(lan_local_team), 1))
+	stage_label.text = "LAN MATCH • WALL %d/25" % level
+	if lan_controller.ended:
+		message_label.text = "MATCH OVER • TEAM %d WINS" % lan_controller.winner_team
+
 
 func _restart_run() -> void:
 	wave_active = false
@@ -694,6 +671,9 @@ func _restart_run() -> void:
 	_start_wave()
 
 func _start_wave() -> void:
+	if lan_match_active:
+		message_label.text = "This is a live LAN battle; waves are controlled by the match rules."
+		return
 	if campaign_complete:
 		message_label.text = "Campaign complete. Press RESTART RUN to play again."
 		return
