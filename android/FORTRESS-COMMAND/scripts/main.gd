@@ -586,6 +586,8 @@ func _on_lan_match_started(config: Dictionary) -> void:
 	lan_controller.setup(lan_match_config)
 	lan_local_team = lan_controller.get_player_team(lan_local_player_id)
 	NetworkManager.action_requested.connect(_on_lan_action_requested)
+	if not NetworkManager.peer_left.is_connected(_on_lan_peer_left):
+		NetworkManager.peer_left.connect(_on_lan_peer_left)
 	NetworkManager.match_snapshot_received.connect(_apply_lan_snapshot)
 	if not NetworkManager.connection_status_changed.is_connected(_on_lan_connection_status):
 		NetworkManager.connection_status_changed.connect(_on_lan_connection_status)
@@ -609,6 +611,8 @@ func _on_lan_connection_status(message: String) -> void:
 func _leave_lan_match() -> void:
 	if NetworkManager.action_requested.is_connected(_on_lan_action_requested):
 		NetworkManager.action_requested.disconnect(_on_lan_action_requested)
+	if NetworkManager.peer_left.is_connected(_on_lan_peer_left):
+		NetworkManager.peer_left.disconnect(_on_lan_peer_left)
 	if NetworkManager.match_snapshot_received.is_connected(_apply_lan_snapshot):
 		NetworkManager.match_snapshot_received.disconnect(_apply_lan_snapshot)
 	if NetworkManager.connection_status_changed.is_connected(_on_lan_connection_status):
@@ -633,6 +637,13 @@ func _leave_lan_match() -> void:
 	status_label.text = "SOLO SURVIVAL • offline waves"
 	message_label.text = "Left the LAN match. A new solo run has started."
 	_update_hud()
+
+func _on_lan_peer_left(peer_id: int) -> void:
+	if lan_match_active and NetworkManager.is_host and is_instance_valid(lan_controller):
+		lan_controller.remove_player(peer_id)
+		_publish_lan_snapshot()
+		_refresh_lan_view()
+		message_label.text = "Player %d disconnected. Their assets were removed; remaining teams continue." % peer_id
 
 func _on_lan_action_requested(sender_id: int, action: Dictionary) -> void:
 	if not lan_match_active or not NetworkManager.is_host or not is_instance_valid(lan_controller):
