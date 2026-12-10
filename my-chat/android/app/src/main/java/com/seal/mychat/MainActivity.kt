@@ -183,8 +183,7 @@ private fun MyChatApp() {
                         mime.startsWith("audio/") -> "audio"
                         else -> "document"
                     }
-                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: error("تعذر قراءة الملف")
+                    val bytes = readAttachmentInput(context, uri)
                     MyChatBackend.sendAttachment(senderId, name, mime, type, bytes)
                     localStore.saveAll(MyChatBackend.loadMessages())
                     attachments = MyChatBackend.loadAttachments()
@@ -759,6 +758,29 @@ private fun MyChatApp() {
     }
 }
 
+
+private suspend fun readAttachmentInput(
+    context: android.content.Context,
+    uri: android.net.Uri
+): ByteArray = withContext(Dispatchers.IO) {
+    val output = java.io.ByteArrayOutputStream()
+    val input = context.contentResolver.openInputStream(uri)
+        ?: error("تعذر قراءة الملف")
+    input.use { stream ->
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val count = stream.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= 25 * 1024 * 1024) {
+                "حجم الملف يجب ألا يتجاوز 25 ميجابايت"
+            }
+            output.write(buffer, 0, count)
+        }
+    }
+    output.toByteArray()
+}
 
 private suspend fun cachedAttachmentBytes(
     context: android.content.Context,
