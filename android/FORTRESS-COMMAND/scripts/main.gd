@@ -43,6 +43,7 @@ var command_stance := "defend"
 var income_clock := 0.0
 var wave_active := false
 var wave_cleared := false
+var campaign_complete := false
 var tower_clock := 0.0
 var combat_clock := 0.0
 var unit_serial := 0
@@ -151,6 +152,7 @@ func _build_interface() -> void:
 	message_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(message_label)
 	_add_button(footer, "NEXT WAVE", func(): _start_wave())
+	_add_button(footer, "RESTART RUN", _restart_run)
 
 func _process(delta: float) -> void:
 	_tick_construction(delta)
@@ -183,9 +185,13 @@ func _process(delta: float) -> void:
 		if enemies.is_empty():
 			wave_active = false
 			wave_cleared = true
-			var reward := 100 + stage * 14
-			cash += reward
-			message_label.text = "WAVE CLEARED • +%d GOLD. Build up, then continue." % reward
+			if stage >= 100:
+				campaign_complete = true
+				message_label.text = "VICTORY • THE SIEGE TITAN HAS FALLEN. CAMPAIGN COMPLETE!"
+			else:
+				var reward := 100 + stage * 14
+				cash += reward
+				message_label.text = "WAVE CLEARED • +%d GOLD. Build up, then continue." % reward
 		if base_hp <= 0:
 			wave_active = false
 			message_label.text = "FORTRESS LOST • press NEXT WAVE to restart."
@@ -520,25 +526,36 @@ func _deploy_unit(cell: Vector2i) -> void:
 	_refresh_map()
 	_update_hud()
 
+func _restart_run() -> void:
+	wave_active = false
+	wave_cleared = false
+	campaign_complete = false
+	stage = 1
+	cash = STARTING_CASH
+	base_hp = 2000
+	mines = 0
+	workers = 0
+	wall_level = 1
+	structures.clear()
+	enemies.clear()
+	friendly_units.clear()
+	unit_serial = 0
+	_add_starting_mine()
+	message_label.text = "Fresh defense campaign started."
+	_start_wave()
+
 func _start_wave() -> void:
+	if campaign_complete:
+		message_label.text = "Campaign complete. Press RESTART RUN to play again."
+		return
 	if wave_active:
 		message_label.text = "Defeat the remaining attackers first."
 		return
 	if base_hp <= 0:
-		base_hp = 2000
-		cash = STARTING_CASH
-		stage = 1
-		mines = 0
-		workers = 0
-		wall_level = 1
-		structures.clear()
-		_add_starting_mine()
-		friendly_units.clear()
-		enemies.clear()
-		wave_cleared = false
-		message_label.text = "New defense run started."
+		_restart_run()
+		return
 	elif wave_cleared:
-		stage += 1
+		stage = mini(100, stage + 1)
 		wave_cleared = false
 	var boss := stage % 10 == 0
 	var count := 3 + stage * 2
