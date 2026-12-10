@@ -228,6 +228,20 @@ func _on_action_requested(sender_id: int, action: Dictionary) -> void:
 		return
 	_apply_team_choice(sender_id, int(action.get("team", 2)))
 
+static func split_team_budget(roster: Array, budget: int) -> Array:
+	var result: Array = roster.duplicate(true)
+	var team_sizes: Dictionary = {}
+	for player in result:
+		var team_id := int(player.get("team", 1))
+		team_sizes[team_id] = int(team_sizes.get(team_id, 0)) + 1
+	for i in range(result.size()):
+		var player: Dictionary = result[i]
+		var divisor := maxi(1, int(team_sizes.get(int(player.get("team", 1)), 1)))
+		player["starting_gold"] = int(floor(float(budget) / float(divisor)))
+		player["mine_workers"] = 0
+		result[i] = player
+	return result
+
 func _on_start_match() -> void:
 	if not NetworkManager.is_host:
 		return
@@ -260,16 +274,7 @@ func _on_start_match() -> void:
 		if not has_team_one or not has_team_two:
 			status_label.text = "Team Battle needs at least one player on each team."
 			return
-	var team_sizes: Dictionary = {}
-	for player in roster:
-		var team_id := int(player.team)
-		team_sizes[team_id] = int(team_sizes.get(team_id, 0)) + 1
-	for i in range(roster.size()):
-		var player: Dictionary = roster[i]
-		var divisor := maxi(1, int(team_sizes[int(player.team)]))
-		player["starting_gold"] = int(floor(float(room_config.team_gold) / float(divisor)))
-		player["mine_workers"] = 0
-		roster[i] = player
+	roster = split_team_budget(roster, int(room_config.team_gold))
 	var config := {
 		"mode": match_mode,
 		"team_gold_budget": int(room_config.team_gold),
