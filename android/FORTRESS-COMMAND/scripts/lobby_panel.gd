@@ -6,6 +6,7 @@ signal start_requested()
 signal profile_changed(player_name: String, team_id: int)
 signal settings_changed(mode: String, starting_gold: int)
 signal close_requested()
+signal leave_requested()
 
 var name_input: LineEdit
 var ip_input: LineEdit
@@ -19,6 +20,7 @@ var host_button: Button
 var join_button: Button
 var start_button: Button
 var apply_button: Button
+var leave_button: Button
 
 func _ready() -> void:
 	_build()
@@ -115,6 +117,11 @@ func _build() -> void:
 	start_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start_button.pressed.connect(func(): start_requested.emit())
 	footer.add_child(start_button)
+	leave_button = Button.new()
+	leave_button.text = "LEAVE ROOM"
+	leave_button.visible = false
+	leave_button.pressed.connect(func(): leave_requested.emit())
+	footer.add_child(leave_button)
 	var close_button := Button.new()
 	close_button.text = "CLOSE"
 	close_button.pressed.connect(func(): close_requested.emit())
@@ -169,3 +176,8 @@ func set_host_controls(enabled: bool) -> void:
 
 func get_selected_team() -> int:
 	return team_option.get_selected_id()
+
+func set_room_active(active: bool) -> void:
+	leave_button.visible = active
+	host_button.disabled = active
+	join_button.disabled = active
