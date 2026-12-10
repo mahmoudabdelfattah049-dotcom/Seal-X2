@@ -83,9 +83,6 @@ func setup(match_config: Dictionary) -> void:
 			workers["-1"] = 5
 			mine_alive["-1"] = true
 			wallets["-1"] = float(ai_data.get("starting_gold", 0))
-			var mine_y := 4
-			structures.append({"id":next_entity_id, "kind":"mine", "owner_id":-1, "team_id":2, "cell":Vector2i(9, mine_y), "lane":float(mine_y) / 8.0, "hp":900.0, "max_hp":900.0, "complete":true, "build_remaining":0.0})
-			next_entity_id += 1
 
 func command(player_id: int, action: Dictionary) -> bool:
 	if ended or not players.has(str(player_id)):
@@ -188,9 +185,7 @@ func tick(delta: float) -> void:
 	_check_victory()
 
 func _simulate_units(delta: float) -> void:
-	for i in range(units.size() - 1, -1, -1):
-		if i >= units.size():
-			continue
+	for i in range(units.size()):
 		var unit: Dictionary = units[i]
 		unit.cooldown = maxf(0.0, float(unit.cooldown) - delta)
 		var team_id := int(unit.team_id)
@@ -198,10 +193,9 @@ func _simulate_units(delta: float) -> void:
 		var target_index := -1
 		var best_distance := 999.0
 		for j in range(units.size()):
-			if j == i or int(units[j].team_id) == team_id:
+			if j == i or int(units[j].team_id) == team_id or float(units[j].hp) <= 0.0:
 				continue
-			var other_x := _world_x(units[j])
-			var distance := absf(world_x - other_x) + absf(float(unit.lane) - float(units[j].lane)) * 0.25
+			var distance := absf(world_x - _world_x(units[j])) + absf(float(unit.lane) - float(units[j].lane)) * 0.25
 			if distance <= float(unit.range) + 0.035 and distance < best_distance:
 				best_distance = distance
 				target_index = j
@@ -212,15 +206,10 @@ func _simulate_units(delta: float) -> void:
 				if target.hp <= 0.0:
 					var killer_owner := str(unit.owner_id)
 					wallets[killer_owner] = float(wallets.get(killer_owner, 0.0)) + 15.0
-					units.remove_at(target_index)
-					if target_index < i:
-						i -= 1
-				else:
-					units[target_index] = target
+				units[target_index] = target
 				unit.cooldown = float(unit.rate)
 			units[i] = unit
 			continue
-		var enemy_team := 2 if team_id == 1 else 1
 		var wall_index := _blocking_wall_index(team_id, world_x, float(unit.lane))
 		if wall_index >= 0:
 			if float(unit.cooldown) <= 0.0:
@@ -233,13 +222,46 @@ func _simulate_units(delta: float) -> void:
 				unit.cooldown = float(unit.rate)
 			units[i] = unit
 			continue
+		var target_structure := _nearest_enemy_structure(team_id, world_x, float(unit.lane))
+		if target_structure >= 0:
+			var structure: Dictionary = structures[target_structure]
+			var structure_distance := absf(float(structure.cell.x) / 12.0 - world_x) + absf(float(structure.lane) - float(unit.lane)) * 0.25
+			if structure_distance < 0.065:
+				if float(unit.cooldown) <= 0.0:
+					structure.hp = float(structure.hp) - float(unit.damage)
+					if structure.hp <= 0.0:
+						if structure.kind == "mine":
+							mine_alive[str(structure.owner_id)] = false
+							workers[str(structure.owner_id)] = 0
+						structures.remove_at(target_structure)
+					else:
+						structures[target_structure] = structure
+					unit.cooldown = float(unit.rate)
+				units[i] = unit
+				continue
 		if str(unit.stance) == "attack":
 			unit.progress = minf(0.96, float(unit.progress) + float(unit.speed) * delta)
 		if float(unit.progress) >= 0.94 and float(unit.cooldown) <= 0.0:
-			var base_key := str(enemy_team)
-			team_base_hp[base_key] = maxf(0.0, float(team_base_hp.get(base_key, 2000.0)) - float(unit.damage))
+			var enemy_team := 2 if team_id == 1 else 1
+			team_base_hp[str(enemy_team)] = maxf(0.0, float(team_base_hp.get(str(enemy_team), 2000.0)) - float(unit.damage))
 			unit.cooldown = float(unit.rate)
 		units[i] = unit
+	for i in range(units.size() - 1, -1, -1):
+		if float(units[i].hp) <= 0.0:
+			units.remove_at(i)
+
+func _nearest_enemy_structure(team_id: int, world_x: float, lane: float) -> int:
+	var best_index := -1
+	var best_distance := 0.12
+	for i in range(structures.size()):
+		var building: Dictionary = structures[i]
+		if int(building.team_id) == team_id or not bool(building.get("complete", true)):
+			continue
+		var distance := absf(float(building.cell.x) / 12.0 - world_x) + absf(float(building.lane) - lane) * 0.25
+		if distance < best_distance:
+			best_distance = distance
+			best_index = i
+	return best_index
 
 func _simulate_defenses(delta: float) -> void:
 	for i in range(structures.size()):
