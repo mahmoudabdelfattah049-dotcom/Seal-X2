@@ -198,6 +198,7 @@ func _process(delta: float) -> void:
 				var local_data: Dictionary = player_economy[local_player_id]
 				cash = float(local_data.cash)
 				workers = int(local_data.workers)
+				mines = 1 if float(local_data.get("mine_hp", 0.0)) > 0.0 else 0
 			match_state_clock += delta
 			if match_state_clock >= 0.5:
 				match_state_clock = 0.0
