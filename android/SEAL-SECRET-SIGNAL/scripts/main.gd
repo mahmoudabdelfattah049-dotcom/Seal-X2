@@ -474,6 +474,7 @@ func _on_peer_disconnected(id: int) -> void:
 	if is_host:
 		_broadcast_status("غادر لاعب — %d متبقٍ" % players.size())
 		_refresh_roster()
+		_broadcast_snapshot()
 		if round_running:
 			_evaluate_win_condition()
 
