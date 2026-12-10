@@ -70,7 +70,6 @@ func _build_ui() -> void:
 	mode_option.add_item("Survival vs Computer", 0)
 	mode_option.add_item("Duel • 1 vs 1", 1)
 	mode_option.add_item("Team Battle • 2 teams", 2)
-	mode_option.add_item("Free For All", 3)
 	settings_box.add_child(_field_row("Match type", mode_option))
 	player_count = SpinBox.new()
 	player_count.min_value = 2
@@ -107,8 +106,6 @@ func _build_ui() -> void:
 	team_option = OptionButton.new()
 	team_option.add_item("Team 1", 1)
 	team_option.add_item("Team 2", 2)
-	team_option.add_item("Team 3", 3)
-	team_option.add_item("Team 4", 4)
 	team_row.add_child(team_option)
 	var team_button := Button.new()
 	team_button.text = "SET TEAM"
@@ -223,7 +220,7 @@ func _apply_team_choice(player_id: int, team_id: int) -> void:
 	if not NetworkManager.connected_players.has(player_id):
 		return
 	var player: Dictionary = NetworkManager.connected_players[player_id]
-	player.team = clampi(team_id, 1, 4)
+	player.team = clampi(team_id, 1, 2)
 	NetworkManager.connected_players[player_id] = player
 	_publish_lobby()
 
@@ -240,19 +237,21 @@ func _on_start_match() -> void:
 	for id in NetworkManager.connected_players.keys():
 		roster.append(NetworkManager.connected_players[id].duplicate(true))
 	if match_mode == "VS_AI":
+		if roster.is_empty():
+			return
 		roster.append({"id": -1, "name": "Computer", "team": 2, "ready": true, "is_ai": true})
 	elif roster.size() < 2:
 		status_label.text = "At least two human players are required for this match type."
 		return
 	if match_mode == "DUEL":
-		for i in range(roster.size()):
-			roster[i].team = 1 if i == 0 else 2
+		if roster.size() != 2:
+			status_label.text = "Duel is exactly 1 vs 1. Set maximum human players to 2."
+			return
+		roster[0].team = 1
+		roster[1].team = 2
 	elif match_mode == "TEAMS":
 		for player in roster:
 			player.team = 1 if int(player.team) <= 1 else 2
-	elif match_mode == "FFA":
-		for i in range(roster.size()):
-			roster[i].team = i + 1
 	var team_sizes: Dictionary = {}
 	for player in roster:
 		var team_id := int(player.team)
