@@ -154,7 +154,6 @@ func _process(delta: float) -> void:
 	if income_clock >= 1.0:
 		income_clock -= 1.0
 		if mines > 0:
-			if mines > 0:
 			cash += float(workers) * WORKER_RATE
 		_update_hud()
 	if mode == "COOP" and wave_active:
@@ -553,7 +552,7 @@ func _start_wave() -> void:
 			enemy_damage = 480
 			enemy_reward = 8000
 		enemies.append({
-			"progress":-float(i) * 0.075, "lane":0.5, "hp":enemy_hp, "boss":is_boss, "final_boss":stage == 100 and is_boss, "name":"THE SIEGE TITAN" if stage == 100 and is_boss else "Stage Boss" if is_boss else "Raider", "attack_cd":0.5,
+			"progress":-float(i) * 0.075, "lane":0.5, "hp":enemy_hp, "max_hp":enemy_hp, "boss":is_boss, "final_boss":stage == 100 and is_boss, "name":"THE SIEGE TITAN" if stage == 100 and is_boss else "Stage Boss" if is_boss else "Raider", "attack_cd":0.5,
 			"damage":enemy_damage, "reward":enemy_reward
 		})
 	wave_active = true
