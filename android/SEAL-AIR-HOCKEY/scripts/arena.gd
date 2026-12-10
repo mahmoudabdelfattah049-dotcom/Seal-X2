@@ -60,13 +60,16 @@ var result_emitted := false
 var rotate_view := false
 var _rng := RandomNumberGenerator.new()
 
+func _network_manager():
+	return get_node_or_null("/root/NetworkManager")
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_rng.randomize()
 	if opponent == "Network":
-		rotate_view = NetworkManager.local_slot().x == 0
-		NetworkManager.remote_input_received.connect(_on_remote_input_received)
-		NetworkManager.match_state_received.connect(_on_network_state_received)
+		rotate_view = _network_manager().local_slot().x == 0
+		_network_manager().remote_input_received.connect(_on_remote_input_received)
+		_network_manager().match_state_received.connect(_on_network_state_received)
 	_setup_audio()
 	_setup_action_buttons()
 	_setup_paddles()
@@ -204,7 +207,7 @@ func _setup_action_buttons() -> void:
 	pause_button.offset_bottom = 62
 	_style_action_button(pause_button)
 	pause_button.pressed.connect(toggle_pause)
-	pause_button.disabled = opponent == "Network" and not NetworkManager.is_host
+	pause_button.disabled = opponent == "Network" and not _network_manager().is_host
 	add_child(pause_button)
 
 func _setup_paddles() -> void:
@@ -262,7 +265,7 @@ func reset_round() -> void:
 func _process(delta: float) -> void:
 	if finished or paused:
 		return
-	if opponent == "Network" and not NetworkManager.is_host:
+	if opponent == "Network" and not _network_manager().is_host:
 		return
 	elapsed += delta
 	if play_style == "Challenge Play":
@@ -515,7 +518,7 @@ func _to_game_position(pos: Vector2) -> Vector2:
 func _choose_paddle(pos: Vector2) -> Vector2i:
 	var center_y := board_rect.get_center().y
 	if opponent == "Network":
-		var slot: Vector2i = NetworkManager.local_slot()
+		var slot: Vector2i = _network_manager().local_slot()
 		if slot.x == 1 and pos.y >= center_y:
 			return slot
 		if slot.x == 0 and pos.y < center_y:
@@ -553,8 +556,8 @@ func _nearest_paddle(pos: Vector2, paddles: Array[Vector2], team: int) -> int:
 	return nearest
 
 func _set_paddle_target(team: int, index: int, pos: Vector2) -> void:
-	if opponent == "Network" and not NetworkManager.is_host:
-		NetworkManager.send_paddle_input(team, index, pos)
+	if opponent == "Network" and not _network_manager().is_host:
+		_network_manager().send_paddle_input(team, index, pos)
 	if team == 1 and index < red_targets.size():
 		red_targets[index] = Vector2(
 			clampf(pos.x, board_rect.position.x + 38, board_rect.end.x - 38),
@@ -600,15 +603,15 @@ func _emit_match_result() -> void:
 	match_finished.emit("RED" if red_score > blue_score else "BLUE", red_score, blue_score, replay_frames.duplicate(true))
 
 func _on_remote_input_received(peer_id: int, team: int, paddle_index: int, input_position: Vector2) -> void:
-	if opponent != "Network" or not NetworkManager.is_host:
+	if opponent != "Network" or not _network_manager().is_host:
 		return
-	var slot: Vector2i = NetworkManager.slot_for_peer(peer_id)
+	var slot: Vector2i = _network_manager().slot_for_peer(peer_id)
 	if slot.x != team or slot.y != paddle_index:
 		return
 	_set_paddle_target(team, paddle_index, input_position)
 
 func _send_network_state() -> void:
-	if not NetworkManager.is_host:
+	if not _network_manager().is_host:
 		return
 	var state := {
 		"puck": puck,
@@ -621,10 +624,10 @@ func _send_network_state() -> void:
 		"blue_score": blue_score,
 		"finished": finished
 	}
-	NetworkManager.send_match_state(state)
+	_network_manager().send_match_state(state)
 
 func _on_network_state_received(state: Dictionary) -> void:
-	if opponent != "Network" or NetworkManager.is_host:
+	if opponent != "Network" or _network_manager().is_host:
 		return
 	puck = state.get("puck", puck)
 	puck_velocity = state.get("velocity", puck_velocity)
