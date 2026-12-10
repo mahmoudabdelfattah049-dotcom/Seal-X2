@@ -761,20 +761,33 @@ func _rpc_round_ended(reason: String) -> void:
 	_set_status("انتهت الجولة: " + reason)
 
 func _broadcast_snapshot() -> void:
-	var snapshot: Array = []
+	var snapshot: Dictionary = {
+		"players": [],
+		"round_elapsed": round_elapsed,
+		"round_duration": round_duration,
+		"meeting_active": meeting_active,
+		"meeting_timer": meeting_timer,
+		"emergency_cooldown": emergency_cooldown
+	}
 	for id_variant in players.keys():
 		var id := int(id_variant)
-		snapshot.append({"id": id, "position": players[id].position, "alive": players[id].alive})
+		snapshot.players.append({"id": id, "position": players[id].position, "alive": players[id].alive})
 	_rpc_receive_snapshot.rpc(snapshot)
 
 @rpc("authority", "call_remote", "unreliable")
-func _rpc_receive_snapshot(snapshot: Array) -> void:
+func _rpc_receive_snapshot(snapshot: Dictionary) -> void:
+	round_elapsed = float(snapshot.get("round_elapsed", round_elapsed))
+	round_duration = float(snapshot.get("round_duration", round_duration))
+	meeting_active = bool(snapshot.get("meeting_active", meeting_active))
+	if meeting_active:
+		meeting_timer = float(snapshot.get("meeting_timer", meeting_timer))
+	emergency_cooldown = float(snapshot.get("emergency_cooldown", emergency_cooldown))
 	var present_ids: Array[int] = []
-	for item in snapshot:
+	for item in snapshot.get("players", []):
 		var id := int(item.id)
 		present_ids.append(id)
 		if not avatars.has(id):
-			avatars[id] = _create_avatar(id, false)
+			avatars[id] = _create_avatar(id, id == local_id)
 		var avatar: Node3D = avatars[id]
 		avatar.visible = bool(item.alive)
 		avatar.position = item.position
@@ -784,7 +797,7 @@ func _rpc_receive_snapshot(snapshot: Array) -> void:
 			avatars[existing_id].queue_free()
 			avatars.erase(existing_id)
 	if is_instance_valid(roster_label):
-		roster_label.text = "اللاعبون: %d/%d" % [snapshot.size(), MAX_PLAYERS]
+		roster_label.text = "اللاعبون: %d/%d" % [present_ids.size(), MAX_PLAYERS]
 
 func _sync_world() -> void:
 	for id_variant in players.keys():
