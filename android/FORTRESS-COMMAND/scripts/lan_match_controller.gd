@@ -406,6 +406,29 @@ func _check_victory() -> void:
 			if not defeated.has(team_id):
 				winner_team = team_id
 
+func remove_player(player_id: int) -> void:
+	var key := str(player_id)
+	if not players.has(key):
+		return
+	var team_id := int(players[key].get("team", 1))
+	players.erase(key)
+	wallets.erase(key)
+	workers.erase(key)
+	mine_alive.erase(key)
+	for i in range(structures.size() - 1, -1, -1):
+		if int(structures[i].get("owner_id", 0)) == player_id:
+			structures.remove_at(i)
+	for i in range(units.size() - 1, -1, -1):
+		if int(units[i].get("owner_id", 0)) == player_id:
+			units.remove_at(i)
+	var team_still_active := false
+	for player in players.values():
+		if int(player.get("team", 1)) == team_id:
+			team_still_active = true
+	if not team_still_active:
+		team_base_hp[str(team_id)] = 0.0
+	_check_victory()
+
 func get_snapshot() -> Dictionary:
 	return {
 		"players": players.duplicate(true),
