@@ -189,6 +189,7 @@ func _process(delta: float) -> void:
 				match_state_clock = 0.0
 				_broadcast_match_state()
 				_update_hud()
+				_update_hud()
 	else:
 		income_clock += delta
 		if income_clock >= 1.0:
