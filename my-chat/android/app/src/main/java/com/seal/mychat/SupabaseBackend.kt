@@ -14,6 +14,7 @@ import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.time.Instant
+import java.util.UUID
 
 @Serializable
 data class InviteClaim(
@@ -58,6 +59,15 @@ data class NewChatMessage(
     @SerialName("sender_id") val senderId: String,
     val body: String,
     @SerialName("message_type") val messageType: String = "text"
+)
+
+@Serializable
+data class NewAttachment(
+    @SerialName("message_id") val messageId: String,
+    @SerialName("owner_id") val ownerId: String,
+    @SerialName("object_path") val objectPath: String,
+    @SerialName("mime_type") val mimeType: String,
+    @SerialName("byte_size") val byteSize: Long
 )
 
 @Serializable
@@ -122,6 +132,26 @@ object MyChatBackend {
     suspend fun sendTextMessage(message: ChatMessage) {
         client.from("mc_messages").insert(
             NewChatMessage(message.id, message.senderId, message.body.orEmpty(), message.messageType)
+        )
+    }
+
+    suspend fun sendAttachment(
+        senderId: String,
+        displayName: String,
+        mimeType: String,
+        messageType: String,
+        bytes: ByteArray
+    ) {
+        require(bytes.isNotEmpty() && bytes.size <= 25 * 1024 * 1024) { "حجم الملف يجب ألا يتجاوز 25 ميجابايت" }
+        val messageId = UUID.randomUUID().toString()
+        val safeName = displayName.substringAfterLast('/').take(100).ifBlank { "attachment" }
+        val path = "$senderId/media/$messageId-$safeName"
+        client.storage["mychat-private"].upload(path, bytes)
+        client.from("mc_messages").insert(
+            NewChatMessage(messageId, senderId, safeName, messageType)
+        )
+        client.from("mc_attachments").insert(
+            NewAttachment(messageId, senderId, path, mimeType, bytes.size.toLong())
         )
     }
 
