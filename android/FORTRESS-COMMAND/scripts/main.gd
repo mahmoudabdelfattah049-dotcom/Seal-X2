@@ -757,7 +757,7 @@ func _open_lobby() -> void:
 	lobby_panel.set_status("Create a room or enter the host phone's IPv4 address.")
 	lobby_panel.set_host_controls(false)
 	if NetworkManager.is_host:
-		lobby_panel.set_host_controls(true)
+		lobby_panel.set_host_controls(not NetworkManager.match_running)
 		lobby_panel.set_room_active(true)
 		lobby_panel.set_host_addresses(NetworkManager.get_local_addresses())
 		lobby_panel.set_lobby(NetworkManager.get_lobby_snapshot())
@@ -808,7 +808,7 @@ func _on_network_status(message: String) -> void:
 func _on_lobby_updated(snapshot: Dictionary) -> void:
 	if is_instance_valid(lobby_panel):
 		lobby_panel.set_lobby(snapshot)
-		lobby_panel.set_host_controls(NetworkManager.is_host)
+		lobby_panel.set_host_controls(NetworkManager.is_host and not NetworkManager.match_running)
 		lobby_panel.set_room_active(NetworkManager.multiplayer.multiplayer_peer != null)
 
 func _on_network_match_started(config: Dictionary) -> void:
@@ -846,16 +846,16 @@ func _on_network_match_started(config: Dictionary) -> void:
 		team_mine_slots[team_id] = slot + 1
 		var mine_cell := Vector2i(2, 1)
 		if team_id == 1:
-			var left_cells := [Vector2i(2, 1), Vector2i(2, 3), Vector2i(3, 1), Vector2i(3, 3)]
+			var left_cells := [Vector2i(2, 2), Vector2i(2, 5), Vector2i(3, 2), Vector2i(3, 5)]
 			mine_cell = left_cells[slot % left_cells.size()]
 		elif team_id == 2:
-			var right_cells := [Vector2i(9, 1), Vector2i(9, 3), Vector2i(8, 1), Vector2i(8, 3)]
+			var right_cells := [Vector2i(9, 2), Vector2i(9, 5), Vector2i(8, 2), Vector2i(8, 5)]
 			mine_cell = right_cells[slot % right_cells.size()]
 		elif team_id == 3:
-			var top_cells := [Vector2i(3, 1), Vector2i(6, 1), Vector2i(3, 2), Vector2i(6, 2)]
+			var top_cells := [Vector2i(4, 1), Vector2i(7, 1), Vector2i(4, 2), Vector2i(7, 2)]
 			mine_cell = top_cells[slot % top_cells.size()]
 		else:
-			var bottom_cells := [Vector2i(3, 6), Vector2i(6, 6), Vector2i(3, 5), Vector2i(6, 5)]
+			var bottom_cells := [Vector2i(4, 6), Vector2i(7, 6), Vector2i(4, 5), Vector2i(7, 5)]
 			mine_cell = bottom_cells[slot % bottom_cells.size()]
 		structures.append({"kind":"mine", "cell":mine_cell, "lane":float(mine_cell.y) / 8.0, "hp":900.0, "max_hp":900.0, "complete":true, "build_remaining":0.0, "owner_id":player_id, "team":team_id})
 	if player_economy.has(local_player_id):
