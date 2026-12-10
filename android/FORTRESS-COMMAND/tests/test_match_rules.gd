@@ -11,10 +11,10 @@ func _initialize() -> void:
 			{"id":2, "name":"Guest", "team":2, "starting_gold":2400}
 		]
 	})
-	if not match_game.command(1, {"type":"build", "building":"wall", "cell":Vector2i(5, 3)}):
+	if not match_game.command(1, {"type":"build", "building":"wall", "cell":Vector2i(5, 6)}):
 		_fail("Team 1 wall placement failed.")
 		return
-	if not match_game.command(2, {"type":"build", "building":"wall", "cell":Vector2i(6, 3)}):
+	if not match_game.command(2, {"type":"build", "building":"wall", "cell":Vector2i(6, 1)}):
 		_fail("Team 2 wall placement failed.")
 		return
 	if not match_game.command(1, {"type":"upgrade_wall"}):
@@ -23,10 +23,10 @@ func _initialize() -> void:
 	if int(match_game.team_wall_level["1"]) != 2:
 		_fail("Team wall level was not shared.")
 		return
-	if not match_game.command(1, {"type":"deploy_unit", "unit":"tank", "cell":Vector2i(4, 3)}):
+	if not match_game.command(1, {"type":"deploy_unit", "unit":"tank", "cell":Vector2i(4, 1)}):
 		_fail("Team 1 tank deployment failed.")
 		return
-	if not match_game.command(2, {"type":"deploy_unit", "unit":"tank", "cell":Vector2i(7, 3)}):
+	if not match_game.command(2, {"type":"deploy_unit", "unit":"tank", "cell":Vector2i(7, 6)}):
 		_fail("Team 2 tank deployment failed.")
 		return
 	for i in range(60):
