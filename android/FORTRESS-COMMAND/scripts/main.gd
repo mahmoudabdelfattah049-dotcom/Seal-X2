@@ -192,7 +192,9 @@ func _tower_attack(delta: float) -> void:
 		var best_index := -1
 		var best_distance := 999.0
 		for i in range(enemies.size()):
-			var distance := absf(1.0 - float(enemies[i].get("progress", 0.0)) - float(building.get("lane", 0.5)))
+			var enemy_x := 1.0 - float(enemies[i].get("progress", 0.0))
+			var enemy_y := float(enemies[i].get("lane", 0.5))
+			var distance := absf(enemy_x - float(building.cell.x) / 12.0) + absf(enemy_y - float(building.get("lane", 0.5))) * 0.35
 			if distance < attack_range and distance < best_distance:
 				best_distance = distance
 				best_index = i
@@ -281,9 +283,9 @@ func _update_enemy_combat(delta: float) -> void:
 			var building: Dictionary = structures[j]
 			if not building.get("complete", true):
 				continue
-			var lane_distance := absf(float(building.get("lane", 0.5)) - enemy_lane)
+			var lane_distance := absf(float(building.get("lane", 0.5)) - float(enemy.get("lane", 0.5)))
 			var x_progress := absf(float(building.cell.x) / 12.0 - enemy_lane)
-			var distance := lane_distance * 0.45 + x_progress
+			var distance := x_progress + lane_distance * 0.35
 			if distance < closest_building:
 				closest_building = distance
 				target_building = j
