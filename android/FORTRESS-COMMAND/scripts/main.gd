@@ -630,6 +630,8 @@ func _leave_lan_match() -> void:
 	lan_match_config.clear()
 	leave_lan_button.visible = false
 	mode = "COOP"
+	map_view.set_mode("COOP")
+	map_view.set_local_team(1)
 	cash = STARTING_CASH
 	base_hp = 2000
 	stage = 1
