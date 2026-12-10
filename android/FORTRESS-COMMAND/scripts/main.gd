@@ -62,6 +62,9 @@ var match_config: Dictionary = {}
 var local_player_id := 1
 var player_economy: Dictionary = {}
 var team_wall_levels: Dictionary = {}
+var team_base_hp: Dictionary = {}
+var team_eliminated: Dictionary = {}
+var selected_target_team := 2
 var match_state_clock := 0.0
 
 func _ready() -> void:
@@ -142,6 +145,14 @@ func _build_interface() -> void:
 	root.add_child(stance_bar)
 	_add_button(stance_bar, "DEFEND BASE", func(): _set_stance("defend"))
 	_add_button(stance_bar, "ATTACK ENEMY", func(): _set_stance("attack"))
+	var target_picker := OptionButton.new()
+	target_picker.add_item("TARGET TEAM 1", 1)
+	target_picker.add_item("TARGET TEAM 2", 2)
+	target_picker.add_item("TARGET TEAM 3", 3)
+	target_picker.add_item("TARGET TEAM 4", 4)
+	target_picker.select(1)
+	target_picker.item_selected.connect(func(_index: int): _set_target_team(target_picker.get_selected_id()))
+	stance_bar.add_child(target_picker)
 	var shop_title := _make_label("ARMY SHOP • choose a unit, then tap the map to deploy", 13)
 	root.add_child(shop_title)
 
@@ -197,7 +208,13 @@ func _process(delta: float) -> void:
 			if mines > 0:
 				cash += float(workers) * WORKER_RATE
 			_update_hud()
-	if mode == "COOP" and wave_active:
+	if network_match_active and NetworkManager.is_host and mode == "PVP":
+		combat_clock += delta
+		if combat_clock >= 0.2:
+			combat_clock = 0.0
+			_update_pvp_combat(0.2)
+			_pvp_tower_attack(0.2)
+	if mode == "COOP" and wave_active and (not network_match_active or NetworkManager.is_host):
 		tower_clock += delta
 		combat_clock += delta
 		if tower_clock >= 0.25:
@@ -422,6 +439,9 @@ func _select_unit(key: String) -> void:
 
 func _set_stance(value: String) -> void:
 	command_stance = value
+	if network_match_active:
+		NetworkManager.send_action({"type":"order", "stance":value, "target_team":selected_target_team})
+		return
 	for i in range(friendly_units.size()):
 		var unit: Dictionary = friendly_units[i]
 		unit.stance = value
@@ -732,7 +752,7 @@ func _on_network_match_started(config: Dictionary) -> void:
 	network_match_active = true
 	match_config = config.duplicate(true)
 	local_player_id = 1 if NetworkManager.is_host else multiplayer.get_unique_id()
-	mode = "PVP"
+	mode = "COOP" if str(config.get("mode", "PVP")) == "AI" else "PVP"
 	wave_active = false
 	wave_cleared = false
 	campaign_complete = false
@@ -746,6 +766,8 @@ func _on_network_match_started(config: Dictionary) -> void:
 	friendly_units.clear()
 	player_economy.clear()
 	team_wall_levels.clear()
+	team_base_hp.clear()
+	team_eliminated.clear()
 	var team_mine_slots: Dictionary = {}
 	for player in config.get("players", []):
 		var player_id := int(player.get("id", 0))
@@ -753,6 +775,8 @@ func _on_network_match_started(config: Dictionary) -> void:
 		player_economy[player_id] = {"team":team_id, "cash":int(player.get("starting_gold", 0)), "workers":0, "mine_hp":900.0, "mine_max_hp":900.0, "base_hp":2000, "wall_level":1}
 		if not team_wall_levels.has(team_id):
 			team_wall_levels[team_id] = 1
+			team_base_hp[team_id] = 2000
+			team_eliminated[team_id] = false
 		var slot := int(team_mine_slots.get(team_id, 0))
 		team_mine_slots[team_id] = slot + 1
 		var mine_cell := Vector2i(2, 1)
@@ -776,12 +800,15 @@ func _on_network_match_started(config: Dictionary) -> void:
 		wall_level = int(team_wall_levels.get(int(local_data.team), 1))
 		mines = 1
 	message_label.text = "LOCAL MATCH READY • Team funds split fairly by player count. Choose your side."
+	selected_target_team = _first_enemy_team_for(local_player_id)
 	lobby_layer.visible = false
 	map_view.set_mode("PVP")
 	_refresh_map()
 	_update_hud()
 	if NetworkManager.is_host:
 		_broadcast_match_state()
+		if mode == "COOP":
+			_start_wave()
 
 func _on_network_packet(sender_id: int, packet: Dictionary) -> void:
 	if not network_match_active or not NetworkManager.is_host:
@@ -829,6 +856,15 @@ func _apply_multiplayer_action(sender_id: int, action: Dictionary) -> void:
 		_apply_remote_build(sender_id, data, action)
 	elif action_type == "deploy":
 		_apply_remote_deploy(sender_id, data, action)
+	elif action_type == "order":
+		var requested_team := int(action.get("target_team", 0))
+		for i in range(friendly_units.size()):
+			var unit: Dictionary = friendly_units[i]
+			if int(unit.get("owner_id", 0)) == sender_id:
+				unit.stance = "attack" if str(action.get("stance", "defend")) == "attack" else "defend"
+				unit.target_team = requested_team
+				friendly_units[i] = unit
+		_broadcast_match_state()
 
 func _apply_remote_build(sender_id: int, data: Dictionary, action: Dictionary) -> void:
 	var kind := str(action.get("building", ""))
@@ -901,7 +937,7 @@ func _apply_remote_deploy(sender_id: int, data: Dictionary, action: Dictionary) 
 	player_economy[sender_id] = data
 	unit_serial += 1
 	var unit_data: Dictionary = UNITS[unit_key]
-	friendly_units.append({"id":unit_serial, "key":unit_key, "name":unit_data.name, "role":unit_data.role, "hp":unit_data.hp, "max_hp":unit_data.hp, "damage":unit_data.damage, "range":unit_data.range, "rate":unit_data.rate, "speed":unit_data.speed, "armor":unit_data.armor, "progress":float(cell.x) / 12.0, "lane":float(cell.y) / 8.0, "stance":command_stance, "cooldown":0.2, "owner_id":sender_id, "team":team_id})
+	friendly_units.append({"id":unit_serial, "key":unit_key, "name":unit_data.name, "role":unit_data.role, "hp":unit_data.hp, "max_hp":unit_data.hp, "damage":unit_data.damage, "range":unit_data.range, "rate":unit_data.rate, "speed":unit_data.speed, "armor":unit_data.armor, "progress":float(cell.x) / 12.0, "lane":float(cell.y) / 8.0, "x":float(cell.x) + 0.5, "y":float(cell.y) + 0.5, "stance":command_stance, "target_team":selected_target_team, "cooldown":0.2, "owner_id":sender_id, "team":team_id})
 	_broadcast_match_state()
 
 func _broadcast_match_state() -> void:
