@@ -67,6 +67,8 @@ var team_eliminated: Dictionary = {}
 var selected_target_team := 2
 var target_team_picker: OptionButton
 var match_over := false
+var is_vs_computer := false
+var ai_clock := 0.0
 var match_state_clock := 0.0
 
 func _ready() -> void:
@@ -212,6 +214,11 @@ func _process(delta: float) -> void:
 				cash += float(workers) * WORKER_RATE
 			_update_hud()
 	if network_match_active and NetworkManager.is_host and mode == "PVP":
+		if is_vs_computer and not match_over:
+			ai_clock += delta
+			if ai_clock >= 1.0:
+				ai_clock = 0.0
+				_update_computer_opponent()
 		combat_clock += delta
 		if combat_clock >= 0.2:
 			combat_clock = 0.0
@@ -630,8 +637,8 @@ func _deploy_unit(cell: Vector2i) -> void:
 
 func _restart_run() -> void:
 	if network_match_active:
-		if mode != "COOP" or not NetworkManager.is_host:
-			message_label.text = "Only the host can restart a computer-survival match. PvP matches require a new room."
+		if not is_vs_computer or not NetworkManager.is_host:
+			message_label.text = "Only the host can restart a computer match. PvP matches require a new room."
 			return
 		_restart_network_ai_match()
 		return
@@ -703,8 +710,8 @@ func _update_hud() -> void:
 		var local_data: Dictionary = player_economy[local_player_id]
 		var own_team := int(local_data.get("team", 1))
 		wall_level = int(team_wall_levels.get(own_team, 1))
-		stage_label.text = ("PVP" if mode == "PVP" else "VS CPU • STAGE %d" % stage) + " • TEAM %d • WALL %d/25" % [own_team, wall_level]
-		base_label.text = ("TEAM BASE %d/2000" % int(team_base_hp.get(own_team, 2000))) if mode == "PVP" else ("BASE %d/2000" % base_hp)
+		stage_label.text = ("VS CPU" if is_vs_computer else "PVP") + " • TEAM %d • WALL %d/25" % [own_team, wall_level]
+		base_label.text = "TEAM BASE %d/2000" % int(team_base_hp.get(own_team, 2000))
 	else:
 		stage_label.text = "STAGE %d%s • WALL %d/25" % [stage, " BOSS" if stage % 10 == 0 else "", wall_level]
 		base_label.text = "BASE %d/2000" % base_hp
@@ -816,8 +823,10 @@ func _on_network_match_started(config: Dictionary) -> void:
 	match_config = config.duplicate(true)
 	match_over = false
 	local_player_id = 1 if NetworkManager.is_host else multiplayer.get_unique_id()
-	mode = "COOP" if str(config.get("mode", "PVP")) == "AI" else "PVP"
-	status_label.text = "SURVIVAL VS COMPUTER" if mode == "COOP" else "HOTSPOT CONQUEST • HOST AUTHORITATIVE"
+	mode = "PVP"
+	is_vs_computer = str(config.get("mode", "PVP")) == "AI"
+	ai_clock = 0.0
+	status_label.text = "CONQUEST VS COMPUTER" if is_vs_computer else "HOTSPOT CONQUEST • HOST AUTHORITATIVE"
 	wave_active = false
 	wave_cleared = false
 	campaign_complete = false
@@ -869,13 +878,11 @@ func _on_network_match_started(config: Dictionary) -> void:
 	if is_instance_valid(target_team_picker) and selected_target_team > 0:
 		target_team_picker.select(selected_target_team - 1)
 	lobby_layer.visible = false
-	map_view.set_mode("PVP" if mode == "PVP" else "COOP")
+	map_view.set_mode("PVP")
 	_refresh_map()
 	_update_hud()
 	if NetworkManager.is_host:
 		_broadcast_match_state()
-		if mode == "COOP":
-			_start_wave()
 
 func _on_network_packet(sender_id: int, packet: Dictionary) -> void:
 	if not network_match_active or not NetworkManager.is_host:
@@ -1325,8 +1332,10 @@ func _restart_network_ai_match() -> void:
 	wave_active = false
 	wave_cleared = false
 	campaign_complete = false
+	match_over = false
 	stage = 1
 	base_hp = 2000
+	ai_clock = 0.0
 	enemies.clear()
 	friendly_units.clear()
 	structures.clear()
@@ -1343,7 +1352,7 @@ func _restart_network_ai_match() -> void:
 		team_wall_levels[team_id] = 1
 		team_base_hp[team_id] = 2000
 		team_eliminated[team_id] = false
-		var mine_cell := Vector2i(3, 2) if team_id == 1 else Vector2i(8, 2)
+		var mine_cell := Vector2i(3, 2) if team_id == 1 else Vector2i(8, 2) if team_id == 2 else Vector2i(5, 1) if team_id == 3 else Vector2i(5, 6)
 		structures.append({"kind":"mine", "cell":mine_cell, "lane":float(mine_cell.y) / 8.0, "hp":900.0, "max_hp":900.0, "complete":true, "build_remaining":0.0, "owner_id":player_id, "team":team_id})
 	if player_economy.has(local_player_id):
 		var local_data: Dictionary = player_economy[local_player_id]
@@ -1351,7 +1360,6 @@ func _restart_network_ai_match() -> void:
 		workers = 0
 		mines = 1
 		wall_level = 1
-	_start_wave()
 	_broadcast_match_state()
 
 func _on_leave_room_requested() -> void:
@@ -1384,3 +1392,89 @@ func _on_leave_room_requested() -> void:
 	lobby_panel.set_host_controls(false)
 	lobby_panel.set_status("You left the hotspot room.")
 	_update_hud()
+
+func _update_computer_opponent() -> void:
+	if not is_vs_computer or not player_economy.has(-1) or match_over:
+		return
+	var bot: Dictionary = player_economy[-1]
+	var bot_team := int(bot.get("team", 2))
+	var human_team := int(player_economy.get(local_player_id, {}).get("team", 1))
+	if bool(team_eliminated.get(bot_team, false)):
+		return
+	if float(bot.get("mine_hp", 0.0)) > 0.0 and int(bot.get("workers", 0)) < MAX_WORKERS_PER_PLAYER and float(bot.cash) >= WORKER_COST:
+		_apply_multiplayer_action(-1, {"type":"hire_worker"})
+		return
+	var border_cells: Array[Vector2i] = []
+	if bot_team == 1:
+		border_cells = [Vector2i(5, 2), Vector2i(5, 3), Vector2i(5, 4), Vector2i(5, 5)]
+	elif bot_team == 2:
+		border_cells = [Vector2i(6, 2), Vector2i(6, 3), Vector2i(6, 4), Vector2i(6, 5)]
+	elif bot_team == 3:
+		border_cells = [Vector2i(3, 3), Vector2i(4, 3), Vector2i(5, 3), Vector2i(6, 3), Vector2i(7, 3), Vector2i(8, 3)]
+	else:
+		border_cells = [Vector2i(3, 4), Vector2i(4, 4), Vector2i(5, 4), Vector2i(6, 4), Vector2i(7, 4), Vector2i(8, 4)]
+	var wall_count := 0
+	for building in structures:
+		if int(building.get("team", 0)) == bot_team and building.kind == "wall":
+			wall_count += 1
+	if wall_count < 4 and float(bot.cash) >= int(BUILDINGS["wall"].cost):
+		for cell in border_cells:
+			var occupied := false
+			for building in structures:
+				if building.cell == cell:
+					occupied = true
+					break
+			if not occupied:
+				_apply_multiplayer_action(-1, {"type":"build", "building":"wall", "cell":[cell.x, cell.y]})
+				return
+	var tower_count := 0
+	for building in structures:
+		if int(building.get("team", 0)) == bot_team and building.kind == "tower":
+			tower_count += 1
+	if tower_count < 2 and float(bot.cash) >= int(BUILDINGS["tower"].cost):
+		var tower_cells: Array[Vector2i] = [Vector2i(3, 3), Vector2i(4, 4)] if bot_team == 1 else [Vector2i(8, 3), Vector2i(7, 4)] if bot_team == 2 else [Vector2i(5, 2), Vector2i(7, 2)] if bot_team == 3 else [Vector2i(5, 5), Vector2i(7, 5)]
+		for cell in tower_cells:
+			var occupied := false
+			for building in structures:
+				if building.cell == cell:
+					occupied = true
+					break
+			if not occupied:
+				_apply_multiplayer_action(-1, {"type":"build", "building":"tower", "cell":[cell.x, cell.y]})
+				return
+	var wall_weapon_installed := false
+	for building in structures:
+		if int(building.get("team", 0)) == bot_team and building.kind == "wall" and str(building.get("weapon", "")).is_empty() and float(bot.cash) >= 120.0:
+			_apply_multiplayer_action(-1, {"type":"build", "building":"wall_arrow", "cell":[building.cell.x, building.cell.y]})
+			wall_weapon_installed = true
+			break
+	if wall_weapon_installed:
+		return
+	var wall_level_now := int(team_wall_levels.get(bot_team, 1))
+	var wall_upgrade_cost := int(round(180.0 * pow(float(wall_level_now), 1.22)))
+	if wall_count > 0 and wall_level_now < 5 and float(bot.cash) >= wall_upgrade_cost:
+		_apply_multiplayer_action(-1, {"type":"upgrade_wall"})
+		return
+	var unit_key := "recruit"
+	if float(bot.cash) >= 2250.0:
+		unit_key = "colossus"
+	elif float(bot.cash) >= 1350.0:
+		unit_key = "warden"
+	elif float(bot.cash) >= 720.0:
+		unit_key = "tank"
+	elif float(bot.cash) >= 560.0:
+		unit_key = "apc"
+	elif float(bot.cash) >= 520.0:
+		unit_key = "elite"
+	elif float(bot.cash) >= 390.0:
+		unit_key = "scout_car"
+	elif float(bot.cash) >= 285.0:
+		unit_key = "crossbow"
+	elif float(bot.cash) >= 210.0:
+		unit_key = "guardian"
+	elif float(bot.cash) >= 190.0:
+		unit_key = "archer"
+	elif float(bot.cash) >= 165.0:
+		unit_key = "swordsman"
+	var spawn_cell := Vector2i(2, 4) if bot_team == 1 else Vector2i(9, 4) if bot_team == 2 else Vector2i(5, 2) if bot_team == 3 else Vector2i(5, 5)
+	_apply_multiplayer_action(-1, {"type":"deploy", "unit":unit_key, "cell":[spawn_cell.x, spawn_cell.y], "target_team":human_team, "stance":"attack"})
