@@ -74,7 +74,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if is_host:
 		_server_tick(delta)
-	elif multiplayer.multiplayer_peer != null and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+	elif peer != null and peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
 		move_send_accumulator += delta
 		if move_send_accumulator >= 0.075:
 			move_send_accumulator = 0.0
