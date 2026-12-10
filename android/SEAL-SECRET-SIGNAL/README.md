@@ -3,7 +3,7 @@
 Independent Godot 4.3 Android game project. The intended play mode is local Wi-Fi / phone hotspot multiplayer; no internet game server is used.
 
 ## Implemented prototype systems
-- Procedural 3D Research Facility 01 with four themed wings, central hub, connecting routes, lighting and sector color identity.
+- Procedural 3D Research Facility 01 with four distinct themed wings (lab, power, administration, storage), sector props, colored lighting, central hub and connecting routes.
 - ENet host/client foundation on UDP port 24861, with a maximum of 10 players.
 - Server-side role assignment: 3–6 players get 1 impostor; 7–10 players get 2.
 - Private role delivery and partner disclosure only to impostors.
@@ -14,7 +14,7 @@ Independent Godot 4.3 Android game project. The intended play mode is local Wi-F
 - Meeting timer (45 seconds), emergency-button cooldown (10 seconds), kill unlock (5 seconds), and impostor action cooldown (30 seconds).
 - Anonymous anti-camping signal pulses: after prolonged activity in one sector, the sector is announced without identifying the player.
 - Basic round-end checks for crew or impostor victory.
-- On-screen movement buttons intended for touch devices.
+- On-screen movement buttons intended for touch devices, plus automatic display of the host device local IPv4 addresses to simplify hotspot joining.
 
 ## Current limitations / validation
 This is an actively developed prototype, not yet a release-ready game. Voting and the exact meeting resolution procedure have intentionally not been invented because those rules still need a design decision. Device-to-device hotspot testing, touch-layout refinement, gameplay balancing, and a successful signed Android export are still required before distributing an APK.
