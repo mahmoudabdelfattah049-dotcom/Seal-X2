@@ -167,7 +167,7 @@ func command(player_id: int, action: Dictionary) -> bool:
 				"name":unit_data.name, "role":unit_data.role, "hp":unit_data.hp, "max_hp":unit_data.hp,
 				"damage":unit_data.damage, "range":unit_data.range, "rate":unit_data.rate,
 				"speed":unit_data.speed, "armor":unit_data.armor, "progress":progress,
-				"lane":float(spawn_cell.y) / 8.0, "cooldown":0.2, "stance":"attack"
+				"lane":float(spawn_cell.y) / 8.0, "cooldown":0.2, "stance":"attack", "is_lan_unit":true
 			})
 			next_entity_id += 1
 		"stance":
@@ -344,7 +344,7 @@ func _simulate_ai(delta: float) -> void:
 	if ai_wallet < int(data.cost):
 		return
 	wallets["-1"] = ai_wallet - int(data.cost)
-	units.append({"id":next_entity_id, "owner_id":-1, "team_id":2, "key":unit_key, "name":data.name, "role":data.role, "hp":data.hp, "max_hp":data.hp, "damage":data.damage, "range":data.range, "rate":data.rate, "speed":data.speed, "armor":data.armor, "progress":0.08, "lane":0.5, "cooldown":0.2, "stance":"attack"})
+	units.append({"id":next_entity_id, "owner_id":-1, "team_id":2, "key":unit_key, "name":data.name, "role":data.role, "hp":data.hp, "max_hp":data.hp, "damage":data.damage, "range":data.range, "rate":data.rate, "speed":data.speed, "armor":data.armor, "progress":0.08, "lane":0.5, "cooldown":0.2, "stance":"attack", "is_lan_unit":true})
 	next_entity_id += 1
 
 func _blocking_wall_index(team_id: int, world_x: float, lane: float) -> int:
@@ -462,11 +462,17 @@ func get_view_state(local_team: int) -> Dictionary:
 	var hostile: Array[Dictionary] = []
 	for unit in units:
 		var view_unit: Dictionary = unit.duplicate(true)
+		if local_team == 2:
+			view_unit.progress = 1.0 - float(unit.progress)
 		if int(unit.team_id) == local_team:
 			friendly.append(view_unit)
 		else:
 			hostile.append(view_unit)
 	return {"structures":structures.duplicate(true), "friendly_units":friendly, "enemies":hostile, "stage":1}
+
+func get_player_team(player_id: int) -> int:
+	var player: Dictionary = players.get(str(player_id), {})
+	return int(player.get("team", 1))
 
 func get_player_team(player_id: int) -> int:
 	var player: Dictionary = players.get(str(player_id), {})
