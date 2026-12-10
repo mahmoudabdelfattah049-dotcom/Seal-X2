@@ -598,6 +598,7 @@ func _on_lan_match_started(config: Dictionary) -> void:
 	wave_cleared = false
 	campaign_complete = false
 	map_view.set_mode("PVP")
+	map_view.set_local_team(lan_local_team)
 	status_label.text = "LAN MATCH • %s • TEAM %d" % [str(lan_match_config.get("mode", "MATCH")), lan_local_team]
 	message_label.text = "Match started. Team budget was split equally between its players. Each player owns a separate mine and wallet."
 	_refresh_lan_view()
