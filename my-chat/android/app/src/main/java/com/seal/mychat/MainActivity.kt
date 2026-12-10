@@ -287,7 +287,7 @@ private fun MyChatApp() {
     LaunchedEffect(stage, profile?.userId) {
         if (stage == 2) {
             val userId = profile?.userId ?: return@LaunchedEffect
-            val channel = MyChatBackend.client.realtime.createChannel("my-chat-live") {}
+            val channel = MyChatBackend.client.realtime.channel("my-chat-live")
             val messageChanges = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                 table = "mc_messages"
             }
