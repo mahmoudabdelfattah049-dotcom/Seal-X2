@@ -6,6 +6,11 @@ on:
       - "android/FORTRESS-COMMAND/**"
       - ".github/workflows/fortress-command-android.yml"
     branches: [main]
+  pull_request:
+    paths:
+      - "android/FORTRESS-COMMAND/**"
+      - ".github/workflows/fortress-command-android.yml"
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
