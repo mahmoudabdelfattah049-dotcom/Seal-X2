@@ -45,7 +45,7 @@ private val Muted = Color(0xFF9CA3B8)
 private val RetentionPolicyText = """
 DATA AND PRIVACY NOTICE
 
-This is a two-person messaging service. Messages and uploaded files are transmitted to and stored by the service provider on its Supabase backend. Original message content and earlier versions may remain in protected server records after a message is edited or removed from the chat screen. Uploaded media may also remain in protected storage.
+This is a two-person messaging service. Messages and uploaded files are transmitted to and stored by the service provider on its Supabase backend. Original message content and earlier versions may remain in protected server records after a message is edited or removed from the chat screen. Uploaded media may also remain in protected storage. A device-local cache may retain recently synchronized chat content for offline access.
 
 Both participants must agree before chat access is enabled. The service is not currently protected by audited end-to-end encryption; do not send information that requires that level of confidentiality.
 
@@ -334,7 +334,7 @@ private fun MyChatApp() {
                                         status = "تم تحديث المحادثة"
                                     }.onFailure {
                                         messages = localStore.all()
-                                        status = "عرض النسخة المحفوظة على الجهاز"
+                                        status = "تعذر الاتصال؛ حاول التحديث مرة أخرى"
                                     }
                                 }
                                 }) { Text("تحديث") }
@@ -514,7 +514,7 @@ private fun MyChatApp() {
                                         status = "تم إرسال الرسالة"
                                     }.onFailure {
                                         messages = localStore.all()
-                                        status = "اتحفظت على الجهاز وهتتبعت لما الاتصال يرجع"
+                                        status = "تعذر الإرسال؛ ستتم إعادة المحاولة عند عودة الاتصال"
                                     }
                                     busy = false
                                 }
