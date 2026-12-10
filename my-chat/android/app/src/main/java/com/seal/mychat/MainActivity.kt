@@ -297,7 +297,7 @@ private fun MyChatApp() {
             val changes = merge(messageChanges, attachmentChanges)
             try {
                 MyChatBackend.client.realtime.connect()
-                channel.join(blockUntilJoined = true)
+                channel.subscribe(blockUntilSubscribed = true)
                 changes.collect {
                     // The attachment row is inserted immediately after its message row.
                     delay(350)
