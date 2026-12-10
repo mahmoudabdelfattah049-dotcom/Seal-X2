@@ -32,6 +32,9 @@ var meeting_timer := 0.0
 var emergency_cooldown := 0.0
 var kill_cooldowns: Dictionary = {}
 var unsafe_timers: Dictionary = {}
+var camp_state: Dictionary = {}
+var signal_remaining := 0.0
+var signal_message := ""
 var move_input := Vector2.ZERO
 var move_send_accumulator := 0.0
 var ui: CanvasLayer
@@ -39,6 +42,7 @@ var status_label: Label
 var roster_label: Label
 var role_label: Label
 var safe_label: Label
+var signal_label: Label
 var ip_input: LineEdit
 var duration_select: OptionButton
 var start_button: Button
@@ -100,6 +104,10 @@ func _server_tick(delta: float) -> void:
 			_broadcast_status("انتهى الاجتماع — استؤنفت الجولة")
 	if emergency_cooldown > 0.0:
 		emergency_cooldown = maxf(0.0, emergency_cooldown - delta)
+	if signal_remaining > 0.0:
+		signal_remaining = maxf(0.0, signal_remaining - delta)
+		if signal_remaining == 0.0:
+			signal_message = ""
 	for id_variant in players.keys():
 		var id := int(id_variant)
 		var state: Dictionary = players[id]
@@ -115,6 +123,7 @@ func _server_tick(delta: float) -> void:
 			state.position = p
 		var sector := _sector_for_position(state.position)
 		state.sector = sector
+		_update_camp_signal(id, sector, delta)
 		if round_running and not meeting_active and sector >= 0 and not state.impostor and not safe_sectors.has(sector):
 			unsafe_timers[id] = float(unsafe_timers.get(id, 0.0)) + delta
 			if unsafe_timers[id] >= GRACE_SECONDS:
@@ -288,6 +297,10 @@ func _build_ui() -> void:
 	safe_label.text = "القطاعات الآمنة: —"
 	safe_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(safe_label)
+	signal_label = Label.new()
+	signal_label.text = "إشارات النشاط: هادئة"
+	signal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(signal_label)
 	round_clock_label = Label.new()
 	round_clock_label.text = "الوقت: —"
 	col.add_child(round_clock_label)
@@ -380,6 +393,7 @@ func _on_peer_disconnected(id: int) -> void:
 	players.erase(id)
 	unsafe_timers.erase(id)
 	kill_cooldowns.erase(id)
+	camp_state.erase(id)
 	if is_host:
 		_broadcast_status("غادر لاعب — %d متبقٍ" % players.size())
 		_refresh_roster()
@@ -412,6 +426,7 @@ func _start_round() -> void:
 		players[id].input = Vector2.ZERO
 		unsafe_timers[id] = 0.0
 		kill_cooldowns[id] = 0.0
+		camp_state[id] = {"sector": -2, "seconds": 0.0, "pulse": 0.0}
 	round_duration = float(DURATIONS[duration_select.selected])
 	round_elapsed = 0.0
 	meeting_active = false
@@ -539,8 +554,10 @@ func _server_action(actor_id: int) -> void:
 			break
 	if near_body >= 0:
 		body_positions.remove_at(near_body)
-		body_nodes[near_body].queue_free()
-		body_nodes.remove_at(near_body)
+		if near_body < body_nodes.size():
+			body_nodes[near_body].queue_free()
+			body_nodes.remove_at(near_body)
+		_rpc_body_reported.rpc(near_body)
 		_begin_meeting("تم الإبلاغ عن جثة")
 	elif actor_pos.length() < 4.6:
 		if emergency_cooldown > 0.0:
@@ -573,9 +590,53 @@ func _try_eliminate(actor_id: int) -> void:
 	players[nearest_id].alive = false
 	body_positions.append(players[nearest_id].position)
 	_create_body(players[nearest_id].position)
+	_rpc_body_created.rpc(players[nearest_id].position)
 	kill_cooldowns[actor_id] = KILL_COOLDOWN
 	_broadcast_status("تم العثور على إشارة طوارئ جديدة — يمكن الإبلاغ عنها.")
 	_broadcast_snapshot()
+
+func _update_camp_signal(player_id: int, sector: int, delta: float) -> void:
+	if sector < 0 or not players[player_id].alive:
+		camp_state[player_id] = {"sector": -2, "seconds": 0.0, "pulse": 0.0}
+		return
+	var data: Dictionary = camp_state.get(player_id, {"sector": -2, "seconds": 0.0, "pulse": 0.0})
+	if int(data.sector) != sector:
+		data = {"sector": sector, "seconds": 0.0, "pulse": 0.0}
+	data.seconds = float(data.seconds) + delta
+	data.pulse = float(data.pulse) + delta
+	if float(data.seconds) >= 18.0 and float(data.pulse) >= 22.0:
+		data.pulse = 0.0
+		_rpc_signal_pulse.rpc(sector)
+		_show_signal_pulse(sector)
+	camp_state[player_id] = data
+
+func _show_signal_pulse(sector: int) -> void:
+	signal_message = "إشارة نشاط مرتفع في قطاع " + _sector_name(sector) + " — دون تحديد هوية اللاعب"
+	signal_remaining = 8.0
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_signal_pulse(sector: int) -> void:
+	_show_signal_pulse(sector)
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_body_created(position: Vector3) -> void:
+	body_positions.append(position)
+	_create_body(position)
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_body_reported(index: int) -> void:
+	if index >= 0 and index < body_positions.size():
+		body_positions.remove_at(index)
+	if index >= 0 and index < body_nodes.size():
+		body_nodes[index].queue_free()
+		body_nodes.remove_at(index)
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_clear_bodies() -> void:
+	body_positions.clear()
+	for body in body_nodes:
+		body.queue_free()
+	body_nodes.clear()
 
 func _create_body(position: Vector3) -> void:
 	var body := Node3D.new()
@@ -685,6 +746,10 @@ func _refresh_roster() -> void:
 func _update_hud() -> void:
 	if is_instance_valid(roster_label) and is_host:
 		_refresh_roster()
+	if is_instance_valid(signal_label):
+		signal_label.text = signal_message if signal_remaining > 0.0 else "إشارات النشاط: هادئة"
+	if is_instance_valid(action_button):
+		action_button.text = "بلاغ / طوارئ  •  %dث" % ceili(emergency_cooldown) if emergency_cooldown > 0.0 else "بلاغ / طوارئ"
 	if is_instance_valid(round_clock_label):
 		if meeting_active:
 			round_clock_label.text = "الاجتماع: %d ثانية" % ceili(meeting_timer)
