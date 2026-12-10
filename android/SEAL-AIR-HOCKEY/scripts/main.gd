@@ -16,6 +16,7 @@ var visual_theme := "Royal Gold"
 var puck_skin := "Pearl"
 var paddle_skin := "Classic"
 var control_sensitivity := 1.0
+var live_sensitivity := true
 var stats := {"matches": 0, "wins": 0, "losses": 0, "goals_for": 0, "goals_against": 0, "best_streak": 0, "streak": 0, "cups": 0}
 var tournament_round := 0
 var tournament_wins := 0
@@ -52,6 +53,7 @@ func _load_data() -> void:
 	puck_skin = cfg.get_value("settings", "puck_skin", "Pearl")
 	paddle_skin = cfg.get_value("settings", "paddle_skin", "Classic")
 	control_sensitivity = cfg.get_value("settings", "control_sensitivity", 1.0)
+	live_sensitivity = cfg.get_value("settings", "live_sensitivity", true)
 	difficulty = cfg.get_value("settings", "difficulty", "Professional")
 	for key in stats.keys():
 		stats[key] = cfg.get_value("stats", key, stats[key])
@@ -64,6 +66,7 @@ func _save_data() -> void:
 	cfg.set_value("settings", "puck_skin", puck_skin)
 	cfg.set_value("settings", "paddle_skin", paddle_skin)
 	cfg.set_value("settings", "control_sensitivity", control_sensitivity)
+	cfg.set_value("settings", "live_sensitivity", live_sensitivity)
 	cfg.set_value("settings", "difficulty", difficulty)
 	for key in stats.keys():
 		cfg.set_value("stats", key, stats[key])
@@ -216,6 +219,7 @@ func start_match() -> void:
 	arena.puck_skin = puck_skin
 	arena.paddle_skin = paddle_skin
 	arena.control_sensitivity = control_sensitivity
+	arena.live_sensitivity = live_sensitivity
 	arena.back_requested.connect(_on_arena_back)
 	arena.match_finished.connect(_on_match_finished)
 	_clear()
@@ -336,6 +340,7 @@ func _start_practice(challenge: bool) -> void:
 	arena.puck_skin = puck_skin
 	arena.paddle_skin = paddle_skin
 	arena.control_sensitivity = control_sensitivity
+	arena.live_sensitivity = live_sensitivity
 	arena.back_requested.connect(show_practice)
 	_clear()
 	add_child(arena)
@@ -343,7 +348,7 @@ func _start_practice(challenge: bool) -> void:
 func show_network_setup() -> void:
 	network_lobby_visible = false
 	var c := _layout("LOCAL WI-FI")
-	_label("Use the same phone hotspot or Wi-Fi network on every device. Internet access is not required.", 14, cream, c)
+	_label("Connect every phone to the same hotspot. The host creates the room and shares the IP shown in the lobby; friends enter that IP to join. Internet access is not required.", 14, cream, c)
 	_label("HOST ADDRESS", 12, gold, c)
 	ip_input = LineEdit.new()
 	ip_input.placeholder_text = "Host local IP, e.g. 192.168.43.1"
@@ -387,7 +392,14 @@ func _current_network_config() -> Dictionary:
 		"style": play_style,
 		"team_format": team_format,
 		"difficulty": difficulty,
-		"target_score": target_score
+		"target_score": target_score,
+		"live_sensitivity": live_sensitivity,
+		"control_sensitivity": control_sensitivity,
+		"visual_theme": visual_theme,
+		"puck_skin": puck_skin,
+		"paddle_skin": paddle_skin,
+		"sound_enabled": sound_enabled,
+		"haptics_enabled": haptics_enabled
 	}
 
 func show_network_lobby() -> void:
@@ -440,6 +452,13 @@ func _on_network_config_received(config: Dictionary) -> void:
 	team_format = str(config.get("team_format", "2v2"))
 	difficulty = str(config.get("difficulty", "Professional"))
 	target_score = int(config.get("target_score", 7))
+	live_sensitivity = bool(config.get("live_sensitivity", true))
+	control_sensitivity = float(config.get("control_sensitivity", 1.0))
+	visual_theme = str(config.get("visual_theme", visual_theme))
+	puck_skin = str(config.get("puck_skin", puck_skin))
+	paddle_skin = str(config.get("paddle_skin", paddle_skin))
+	sound_enabled = bool(config.get("sound_enabled", sound_enabled))
+	haptics_enabled = bool(config.get("haptics_enabled", haptics_enabled))
 
 func _on_network_match_start() -> void:
 	if not NetworkManager.is_host:
@@ -464,6 +483,7 @@ func start_network_match(broadcast_start: bool) -> void:
 	arena.puck_skin = puck_skin
 	arena.paddle_skin = paddle_skin
 	arena.control_sensitivity = control_sensitivity
+	arena.live_sensitivity = live_sensitivity
 	arena.back_requested.connect(_on_arena_back)
 	arena.match_finished.connect(_on_match_finished)
 	_clear()
@@ -512,7 +532,8 @@ func show_settings() -> void:
 	_button("PUCK SKIN: " + puck_skin.to_upper(), c, _cycle_puck_skin)
 	_button("PADDLE SKIN: " + paddle_skin.to_upper(), c, _cycle_paddle_skin)
 	_button("CONTROL SENSITIVITY: " + _sensitivity_name(), c, _cycle_control_sensitivity)
-	_label("AI DEFAULT: " + difficulty.to_upper(), 13, muted, c)
+	_button("LIVE SENSITIVITY: " + ("ON" if live_sensitivity else "OFF"), c, _toggle_live_sensitivity)
+	_label("LIVE ON moves the striker directly with your finger. OFF uses smooth movement.", 12, muted, c)
 	_button("CHANGE AI LEVEL", c, _cycle_global_difficulty)
 	_label("Settings and match statistics are saved on this device.", 13, muted, c)
 	_button("BACK", c, show_home)
@@ -538,6 +559,11 @@ func _cycle_control_sensitivity() -> void:
 	var choices := [0.8, 1.0, 1.2]
 	var current := choices.find(control_sensitivity)
 	control_sensitivity = choices[(current + 1) % choices.size()]
+	_save_data()
+	show_settings()
+
+func _toggle_live_sensitivity() -> void:
+	live_sensitivity = not live_sensitivity
 	_save_data()
 	show_settings()
 
