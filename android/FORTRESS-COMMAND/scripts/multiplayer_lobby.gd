@@ -67,7 +67,7 @@ func _build_ui() -> void:
 	root.add_child(settings_box)
 	settings_box.add_child(_make_label("HOST MATCH SETTINGS", 17))
 	mode_option = OptionButton.new()
-	mode_option.add_item("Survival vs Computer", 0)
+	mode_option.add_item("Skirmish vs Computer", 0)
 	mode_option.add_item("Duel • 1 vs 1", 1)
 	mode_option.add_item("Team Battle • 2 teams", 2)
 	settings_box.add_child(_field_row("Match type", mode_option))
@@ -170,7 +170,7 @@ func _on_host() -> void:
 	NetworkManager.lobby_state = room_config.duplicate(true)
 	NetworkManager.connected_players[1] = {"id": 1, "name": "Host", "team": 1, "ready": true}
 	_publish_lobby()
-	settings_box.visible = true
+	settings_box.visible = false
 	host_button.disabled = true
 	join_button.disabled = true
 	address_label.text = "HOST IP: %s  •  PORT: %d" % [NetworkManager.get_local_ipv4(), PORT]
@@ -249,6 +249,7 @@ func _on_start_match() -> void:
 	var roster: Array = []
 	for id in NetworkManager.connected_players.keys():
 		roster.append(NetworkManager.connected_players[id].duplicate(true))
+	roster.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.id) < int(b.id))
 	if match_mode == "VS_AI":
 		if roster.is_empty():
 			return
