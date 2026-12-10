@@ -8,6 +8,7 @@ import io.github.jan.supabase.gotrue.providers.builtin.Anonymous
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.rpc
+import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.storage.Storage
 import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.SerialName
@@ -18,6 +19,22 @@ data class InviteClaim(
     @SerialName("p_code") val code: String,
     @SerialName("p_username") val username: String,
     @SerialName("p_avatar_path") val avatarPath: String? = null
+)
+
+@Serializable
+data class ChatMessage(
+    val id: String,
+    @SerialName("sender_id") val senderId: String,
+    val body: String?,
+    @SerialName("message_type") val messageType: String,
+    @SerialName("created_at") val createdAt: String
+)
+
+@Serializable
+data class NewChatMessage(
+    @SerialName("sender_id") val senderId: String,
+    val body: String,
+    @SerialName("message_type") val messageType: String = "text"
 )
 
 @Serializable
@@ -62,4 +79,14 @@ object MyChatBackend {
         client.from("mc_profiles").select {
             filter { eq("user_id", userId) }
         }.decodeSingle<ChatProfile>()
+
+    suspend fun loadMessages(): List<ChatMessage> =
+        client.from("mc_messages").select {
+            order(column = "created_at", order = Order.DESCENDING)
+            limit(count = 100)
+        }.decodeList<ChatMessage>().reversed()
+
+    suspend fun sendTextMessage(senderId: String, body: String) {
+        client.from("mc_messages").insert(NewChatMessage(senderId, body))
+    }
 }
