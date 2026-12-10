@@ -1,4 +1,5 @@
 name: My Chat Android
+# Keep the APK build and package verification tied to the Android source branch.
 on:
   push:
     branches:
