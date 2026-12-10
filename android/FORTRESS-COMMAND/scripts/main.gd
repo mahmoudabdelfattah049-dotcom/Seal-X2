@@ -454,8 +454,8 @@ func _set_mode(new_mode: String) -> void:
 		status_label.text = "SOLO SURVIVAL • offline waves"
 		message_label.text = "Defend the base. Earn gold from workers, kills and cleared waves."
 	else:
-		status_label.text = "CONQUEST • multiplayer is not playable yet"
-		message_label.text = "Conquest is under development. Start Solo Survival for the playable offline campaign."
+		status_label.text = "CONQUEST • open the local hotspot lobby"
+		message_label.text = "Create or join a hotspot room to play Conquest."
 	map_view.set_mode(mode)
 	_update_hud()
 
@@ -795,8 +795,8 @@ func _on_start_match_requested() -> void:
 
 func _on_network_status(message: String) -> void:
 	if message.contains("Host disconnected") or message.contains("Connection failed"):
-		network_match_active = false
-		message_label.text = "NETWORK DISCONNECTED • Return to Solo Survival or create a new room."
+		_on_leave_room_requested()
+		message_label.text = "NETWORK DISCONNECTED • Your local campaign has been reset."
 		if is_instance_valid(lobby_panel):
 			lobby_panel.set_room_active(false)
 			lobby_panel.set_host_controls(false)
@@ -1367,6 +1367,11 @@ func _on_leave_room_requested() -> void:
 	enemies.clear()
 	friendly_units.clear()
 	mode = "COOP"
+	stage = 1
+	wave_active = false
+	wave_cleared = false
+	campaign_complete = false
+	unit_serial = 0
 	cash = STARTING_CASH
 	base_hp = 2000
 	workers = 0
