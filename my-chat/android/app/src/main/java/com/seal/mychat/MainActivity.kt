@@ -459,7 +459,10 @@ private fun MyChatApp() {
                                             MyChatBackend.sendTextMessage(pending)
                                             localStore.markSent(pending.id)
                                         }
-                                        localStore.saveAll(MyChatBackend.loadMessages())
+                                        val remoteMessages = MyChatBackend.loadMessages()
+                                        val remoteAttachments = MyChatBackend.loadAttachments()
+                                        localStore.saveAll(remoteMessages)
+                                        attachments = remoteAttachments
                                     }.onSuccess {
                                         messages = localStore.all()
                                         status = "تم تحديث المحادثة"
