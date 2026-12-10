@@ -79,7 +79,9 @@ jobs:
 
       - name: Run multiplayer economy rules tests
         working-directory: android/FORTRESS-COMMAND
-        run: godot --headless --path . --script tests/test_match_rules.gd
+        run: |
+          godot --headless --path . --script tests/multiplayer_rules_test.gd
+          godot --headless --path . --script tests/test_match_rules.gd
 
       - name: Import and validate Godot project
         working-directory: android/FORTRESS-COMMAND
