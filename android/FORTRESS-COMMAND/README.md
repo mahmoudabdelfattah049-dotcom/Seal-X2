@@ -26,7 +26,15 @@ A 2D, landscape-first Android real-time strategy game prototype built with Godot
 - Starting fortress health is 2,000 HP.
 - Wall fortification has 25 upgrade levels in the solo prototype. Upgrades are purchased instantly, increase the HP of existing and newly built wall segments, and improve base damage reduction. Level 25 is a major defensive investment, not an automatic guarantee against the stage-100 boss.
 - Stage 100 introduces a unique final boss, **The Siege Titan**, with a dedicated high-health, high-damage profile. Defeating it completes the campaign; a restart control begins a fresh run.
-- Local ENet host/join connection primitives are present in scripts/network_manager.gd.
+- Local hotspot room flow uses ENet over the local Wi-Fi network on UDP port **24567**. The host displays local IPv4 addresses; joining phones enter the host address. Internet access is not required, but all phones must be on the same hotspot/Wi-Fi network.
+- The lobby supports up to **4 players**, four selectable teams, a host-selected match type, and host-selected starting gold per team (500–20,000).
+- In PvP, at least two players and at least two distinct teams are required. Players can form 1v1, 2v1, 2v2, or free-for-all team layouts. When more than two teams are active, attacking units route through the central meeting point before approaching their selected target team.
+- Starting gold is allocated per team and divided evenly between that team's players. Any remainder is assigned one gold at a time, so no gold is lost and teammates' starting shares differ by at most one.
+- Multiplayer state is host-authoritative: the host validates worker purchases, building placement, unit deployment, wall upgrades, and target orders, then distributes match snapshots to connected clients.
+- Every human player receives an individual wallet and a free mine. Each personal mine supports up to **12 workers**; a two-player team can therefore operate 24 workers in total. Mine income and player wallets are tracked separately.
+- Wall levels are shared by teammates. Team bases have shared health; players can target a specific opposing team. Units can engage enemy units, damage enemy structures and bases, and team towers can defend against approaching units.
+- Disconnect handling removes a departed player's personal mine, buildings, and units; if no teammate remains, that team is eliminated.
+- The **Vs Computer** lobby option currently starts the existing escalating survival-wave mode. It is not yet a full economic/conquest AI commander.
 
 ## Economy tuning (initial balance)
 - Starting wallet: 900 gold.
@@ -40,7 +48,7 @@ A 2D, landscape-first Android real-time strategy game prototype built with Godot
 These are starting balance values and should be tuned through repeated playtests.
 
 ## Important status and limitations
-This repository contains an evolving prototype, **not a finished multiplayer game**. The current prototype focuses on offline single-player survival mechanics, economy, construction, unit purchasing/deployment, and an initial enemy combat loop. The campaign now has an explicit stage-100 victory state and a full-run restart control. The Conquest button is a mode placeholder; full PvP rules, team lobby, per-player synchronized wallets, fort capture, team-specific single-lane routes and central meeting point, target-team orders, fully implemented team wall upgrade/weapon systems, robust pathfinding, complete vehicle behavior, balance, and host-authoritative multiplayer synchronization still need implementation and testing. The current combat loop is an early prototype and requires playtesting. The ENet file currently provides connection primitives, not a complete synchronized match.
+This repository contains an evolving prototype, **not a finished or verified multiplayer release**. The hotspot lobby, host-authoritative economy/actions, team funding split, four-team map layout, target-team commands, basic unit/building/base combat, and disconnect cleanup have been implemented on the `feature/local-hotspot-multiplayer` development branch. They still require Godot import/scene validation, automated test results, and real-device hotspot tests across Android phones. In particular, network edge cases, reconnect behavior, performance under poor Wi-Fi, full strategic computer AI, advanced pathfinding/vehicle handling, balance, and long-session stability remain to be verified or improved. Do not treat the current branch as a finished APK until the Android workflow passes and the match has been play-tested on devices.
 
 ## Run in Godot
 1. Install Godot 4.3 or newer.
