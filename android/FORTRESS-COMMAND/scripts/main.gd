@@ -17,6 +17,8 @@ var selected_build := "tower"
 var wave_clock := 0.0
 var income_clock := 0.0
 var wave_active := false
+var wave_cleared := false
+var tower_clock := 0.0
 var map_view: Control
 var status_label: Label
 var cash_label: Label
@@ -85,12 +87,15 @@ func _build_interface() -> void:
 
 func _process(delta: float) -> void:
 	income_clock += delta
-	wave_clock += delta
 	if income_clock >= 5.0:
 		income_clock = 0.0
 		cash += mines * workers * 3
 		_update_hud()
 	if mode == "COOP" and wave_active:
+		tower_clock += delta
+		if tower_clock >= 0.8:
+			tower_clock = 0.0
+			_auto_defend()
 		for i in range(enemies.size() - 1, -1, -1):
 			var enemy: Dictionary = enemies[i]
 			enemy.progress = float(enemy.get("progress", 0.0)) + delta * (0.018 + stage * 0.00035)
@@ -101,12 +106,29 @@ func _process(delta: float) -> void:
 				enemies[i] = enemy
 		if enemies.is_empty():
 			wave_active = false
+			wave_cleared = true
 			message_label.text = "Wave cleared! Build up, then start the next wave."
 		if base_hp <= 0:
 			wave_active = false
-			message_label.text = "BASE LOST — restart the run to try again."
+			message_label.text = "BASE LOST — tap NEXT WAVE to restart the run."
 		map_view.set_battle_state(structures, enemies, friendly_units, stage)
 		_update_hud()
+
+func _auto_defend() -> void:
+	var damage := 0.0
+	for structure in structures:
+		if structure.kind == "tower":
+			damage += 28.0
+	for unit in friendly_units:
+		damage += 12.0
+	if damage <= 0.0 or enemies.is_empty():
+		return
+	var target: Dictionary = enemies[0]
+	target.hp = float(target.get("hp", 100.0)) - damage
+	if target.hp <= 0.0:
+		enemies.remove_at(0)
+	else:
+		enemies[0] = target
 
 func _set_mode(new_mode: String) -> void:
 	mode = new_mode
@@ -181,10 +203,8 @@ func _train_unit() -> void:
 	map_view.set_battle_state(structures, enemies, friendly_units, stage)
 
 func _start_wave(force := false) -> void:
-	if wave_active and not force:
-		return
-	if force and not enemies.is_empty():
-		message_label.text = "Clear the current wave before starting another."
+	if wave_active:
+		message_label.text = "Finish the current wave first."
 		return
 	if base_hp <= 0:
 		base_hp = 100
@@ -194,10 +214,12 @@ func _start_wave(force := false) -> void:
 		workers = 0
 		structures.clear()
 		friendly_units.clear()
+		enemies.clear()
+		wave_cleared = false
 		message_label.text = "New run started."
-	else:
-		if stage > 1 or not enemies.is_empty():
-			pass
+	elif wave_cleared:
+		stage += 1
+		wave_cleared = false
 	var count := 3 + stage * 2
 	var boss := stage % 10 == 0
 	if boss:
@@ -216,12 +238,9 @@ func _start_wave(force := false) -> void:
 	_update_hud()
 
 func _update_hud() -> void:
-	cash_label.text = "CASH  $%d" % cash
+	cash_label.text = "CASH  $%d  •  MINES %d  •  WORKERS %d" % [cash, mines, workers]
 	stage_label.text = "STAGE  %d%s" % [stage, "  BOSS" if stage % 10 == 0 else ""]
 	base_label.text = "BASE  %d%%" % base_hp
-	if not wave_active and enemies.is_empty() and base_hp > 0:
-		stage += 1
-		stage_label.text = "STAGE  %d%s" % [stage, "  BOSS" if stage % 10 == 0 else ""]
 
 func _make_label(value: String, font_size: int) -> Label:
 	var label := Label.new()
