@@ -5,7 +5,7 @@ on:
     paths:
       - "android/FORTRESS-COMMAND/**"
       - ".github/workflows/fortress-command-android.yml"
-    branches: [main]
+    branches: [main, "feature/**"]
   workflow_dispatch:
 
 concurrency:
@@ -71,6 +71,10 @@ jobs:
           export/android/debug_keystore_user = "androiddebugkey"
           export/android/debug_keystore_pass = "android"
           EOF
+
+      - name: Run multiplayer economy rules tests
+        working-directory: android/FORTRESS-COMMAND
+        run: godot --headless --path . --script tests/multiplayer_rules_test.gd
 
       - name: Import and validate Godot project
         working-directory: android/FORTRESS-COMMAND
