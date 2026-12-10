@@ -1,16 +1,20 @@
 extends Control
 
 const MapViewScript = preload("res://scripts/map_view.gd")
-const STARTING_CASH := 650
+const STARTING_CASH := 900
+const MAX_CONCURRENT_BUILDS := 2
 const MAX_WORKERS := 12
 const MAX_MINES := 3
 const WORKER_COST := 100
 const MINE_COST := 220
 const WORKER_RATE := 0.8
 const BUILDINGS := {
-	"tower": {"name":"Arrow Tower", "cost":180, "hp":260, "damage":24, "range":0.34, "rate":0.8},
-	"wall": {"name":"Fortified Wall", "cost":90, "hp":650, "damage":0, "range":0.0, "rate":1.0},
-	"barracks": {"name":"Barracks", "cost":260, "hp":420, "damage":0, "range":0.0, "rate":1.0}
+	"tower": {"name":"Arrow Tower", "cost":180, "hp":360, "damage":28, "range":0.34, "rate":0.8, "build_time":18.0},
+	"wall": {"name":"Fortified Wall", "cost":90, "hp":900, "damage":0, "range":0.0, "rate":1.0, "build_time":0.0},
+	"barracks": {"name":"Barracks", "cost":260, "hp":620, "damage":0, "range":0.0, "rate":1.0, "build_time":25.0},
+	"fort": {"name":"Command Fort", "cost":450, "hp":1800, "damage":0, "range":0.0, "rate":1.0, "build_time":40.0},
+	"cannon": {"name":"Cannon Tower", "cost":650, "hp":520, "damage":105, "range":0.43, "rate":2.2, "build_time":50.0},
+	"mine": {"name":"Gold Mine", "cost":220, "hp":500, "damage":0, "range":0.0, "rate":1.0, "build_time":20.0}
 }
 const UNITS := {
 	"recruit": {"name":"Recruit", "role":"Melee", "cost":90, "hp":105, "damage":13, "range":0.10, "rate":1.0, "speed":0.12, "armor":0},
@@ -31,7 +35,7 @@ var cash: float = STARTING_CASH
 var mines := 0
 var workers := 0
 var stage := 1
-var base_hp := 100
+var base_hp := 2000
 var enemies: Array[Dictionary] = []
 var structures: Array[Dictionary] = []
 var friendly_units: Array[Dictionary] = []
@@ -134,6 +138,7 @@ func _build_interface() -> void:
 	_add_button(footer, "NEXT WAVE", func(): _start_wave())
 
 func _process(delta: float) -> void:
+	_tick_construction(delta)
 	income_clock += delta
 	if income_clock >= 1.0:
 		income_clock -= 1.0
@@ -148,6 +153,7 @@ func _process(delta: float) -> void:
 		if combat_clock >= 0.25:
 			combat_clock = 0.0
 			_update_unit_combat(0.25)
+			_update_enemy_combat(0.25)
 		for i in range(enemies.size() - 1, -1, -1):
 			var enemy: Dictionary = enemies[i]
 			enemy.progress = float(enemy.get("progress", 0.0)) + delta * (0.018 + stage * 0.00022)
@@ -172,17 +178,17 @@ func _tower_attack() -> void:
 	if enemies.is_empty():
 		return
 	for building in structures:
-		if building.kind != "tower":
+		if not building.get("complete", true) or not ["tower", "cannon"].has(building.kind):
 			continue
 		var best_index := -1
 		var best_distance := 999.0
 		for i in range(enemies.size()):
 			var distance := absf(1.0 - float(enemies[i].get("progress", 0.0)) - float(building.get("lane", 0.5)))
-			if distance < float(BUILDINGS.tower.range) and distance < best_distance:
+			if distance < float(BUILDINGS[building.kind].range) and distance < best_distance:
 				best_distance = distance
 				best_index = i
 		if best_index >= 0:
-			_damage_enemy(best_index, float(BUILDINGS.tower.damage))
+			_damage_enemy(best_index, float(BUILDINGS[building.kind].damage))
 
 func _update_unit_combat(delta: float) -> void:
 	for i in range(friendly_units.size()):
@@ -208,16 +214,96 @@ func _update_unit_combat(delta: float) -> void:
 				unit.cooldown = float(unit.rate)
 		friendly_units[i] = unit
 
+
+func _active_construction_count() -> int:
+	var count := 0
+	for building in structures:
+		if not building.get("complete", true):
+			count += 1
+	return count
+
+func _tick_construction(delta: float) -> void:
+	var changed := false
+	for i in range(structures.size()):
+		var building: Dictionary = structures[i]
+		if building.get("complete", true):
+			continue
+		building.build_remaining = maxf(0.0, float(building.get("build_remaining", 0.0)) - delta)
+		if building.build_remaining <= 0.0:
+			building.complete = true
+			message_label.text = "%s construction completed." % BUILDINGS[building.kind].name
+		structures[i] = building
+		changed = true
+	if changed:
+		_refresh_map()
+
+func _update_enemy_combat(delta: float) -> void:
+	for i in range(enemies.size() - 1, -1, -1):
+		var enemy: Dictionary = enemies[i]
+		enemy.attack_cd = maxf(0.0, float(enemy.get("attack_cd", 0.0)) - delta)
+		if float(enemy.attack_cd) > 0.0:
+			enemies[i] = enemy
+			continue
+		var enemy_lane := 1.0 - float(enemy.get("progress", 0.0))
+		var target_unit := -1
+		var nearest := 0.13
+		for j in range(friendly_units.size()):
+			var unit: Dictionary = friendly_units[j]
+			var distance := absf(float(unit.get("progress", 0.0)) - enemy_lane) + absf(float(unit.get("lane", 0.5)) - float(enemy.get("lane", 0.5))) * 0.35
+			if distance < nearest:
+				nearest = distance
+				target_unit = j
+		if target_unit >= 0:
+			var unit: Dictionary = friendly_units[target_unit]
+			unit.hp = float(unit.hp) - maxf(1.0, float(enemy.get("damage", 10)) - float(unit.get("armor", 0)))
+			if unit.hp <= 0.0:
+				friendly_units.remove_at(target_unit)
+				message_label.text = "%s was defeated!" % unit.get("name", "A unit")
+			else:
+				friendly_units[target_unit] = unit
+			enemy.attack_cd = 0.9
+			enemies[i] = enemy
+			continue
+		var target_building := -1
+		var closest_building := 0.11
+		for j in range(structures.size()):
+			var building: Dictionary = structures[j]
+			if not building.get("complete", true):
+				continue
+			var lane_distance := absf(float(building.get("lane", 0.5)) - enemy_lane)
+			var x_progress := absf(float(building.cell.x) / 12.0 - enemy_lane)
+			var distance := lane_distance * 0.45 + x_progress
+			if distance < closest_building:
+				closest_building = distance
+				target_building = j
+		if target_building >= 0:
+			var building: Dictionary = structures[target_building]
+			building.hp = float(building.hp) - maxf(1.0, float(enemy.get("damage", 10)) * 0.65)
+			if building.hp <= 0.0:
+				if building.kind == "mine":
+					mines = maxi(0, mines - 1)
+				structures.remove_at(target_building)
+				message_label.text = "%s was destroyed!" % BUILDINGS.get(building.kind, {"name":"Building"}).name
+			else:
+				structures[target_building] = building
+			enemy.attack_cd = 1.0
+			enemies[i] = enemy
+			continue
+		if float(enemy.get("progress", 0.0)) >= 0.82:
+			_damage_base(int(enemy.get("damage", 10)))
+			enemy.attack_cd = 1.0
+		enemies[i] = enemy
+
 func _has_building(kind: String) -> bool:
 	for building in structures:
-		if building.kind == kind:
+		if building.kind == kind and building.get("complete", true):
 			return true
 	return false
 
 func _damage_base(raw_damage: int) -> void:
 	var wall_count := 0
 	for building in structures:
-		if building.kind == "wall":
+		if building.kind == "wall" and building.get("complete", true):
 			wall_count += 1
 	var reduction := minf(0.70, float(wall_count) * 0.08)
 	var final_damage := maxi(1, int(ceil(float(raw_damage) * (1.0 - reduction))))
@@ -271,21 +357,27 @@ func _on_map_cell_pressed(cell: Vector2i) -> void:
 	if not selected_unit.is_empty():
 		_deploy_unit(cell)
 		return
-	if selected_build == "mine":
-		_build_mine(cell)
-		return
 	if not BUILDINGS.has(selected_build):
 		message_label.text = "Choose a unit or building first."
 		return
 	var data: Dictionary = BUILDINGS[selected_build]
+	if selected_build != "wall" and _active_construction_count() >= MAX_CONCURRENT_BUILDS:
+		message_label.text = "Construction limit: only 2 buildings at once."
+		return
+	if selected_build == "mine" and mines >= MAX_MINES:
+		message_label.text = "Mine limit reached (%d)." % MAX_MINES
+		return
 	if cash < int(data.cost):
 		message_label.text = "Not enough gold. Need %d." % data.cost
 		return
 	if not _valid_build_cell(cell):
 		return
 	cash -= int(data.cost)
-	structures.append({"kind":selected_build, "cell":cell, "lane":float(cell.y) / 8.0, "hp":data.hp})
-	message_label.text = "%s constructed." % data.name
+	var build_time := float(data.get("build_time", 0.0))
+	structures.append({"kind":selected_build, "cell":cell, "lane":float(cell.y) / 8.0, "hp":data.hp, "max_hp":data.hp, "build_remaining":build_time, "complete":build_time <= 0.0})
+	if selected_build == "mine":
+		mines += 1
+	message_label.text = "%s %s." % [data.name, "completed instantly" if build_time <= 0.0 else "construction started (%.0f sec)" % build_time]
 	_refresh_map()
 	_update_hud()
 
@@ -300,26 +392,19 @@ func _valid_build_cell(cell: Vector2i) -> bool:
 	return true
 
 func _build_mine(cell: Vector2i) -> void:
-	if mines >= MAX_MINES:
-		message_label.text = "Mine limit reached (%d)." % MAX_MINES
-		return
-	if cash < MINE_COST:
-		message_label.text = "A mine costs %d gold." % MINE_COST
-		return
-	if not _valid_build_cell(cell):
-		return
-	cash -= MINE_COST
-	mines += 1
-	structures.append({"kind":"mine", "cell":cell, "hp":500})
-	message_label.text = "Mine built. Hire workers to produce gold."
-	_refresh_map()
-	_update_hud()
+	selected_build = "mine"
+	_on_map_cell_pressed(cell)
+
 
 func _buy_worker() -> void:
-	if mines == 0:
-		message_label.text = "Build a mine first."
+	var completed_mines := 0
+	for building in structures:
+		if building.kind == "mine" and building.get("complete", true):
+			completed_mines += 1
+	if completed_mines == 0:
+		message_label.text = "Wait for a mine to finish construction first."
 		return
-	if workers >= MAX_WORKERS or workers >= mines * 4:
+	if workers >= MAX_WORKERS or workers >= completed_mines * 4:
 		message_label.text = "Worker capacity reached. Build another mine (max %d workers)." % MAX_WORKERS
 		return
 	if cash < WORKER_COST:
@@ -356,7 +441,7 @@ func _start_wave() -> void:
 		message_label.text = "Defeat the remaining attackers first."
 		return
 	if base_hp <= 0:
-		base_hp = 100
+		base_hp = 2000
 		cash = STARTING_CASH
 		stage = 1
 		mines = 0
@@ -383,7 +468,7 @@ func _start_wave() -> void:
 			enemy_damage = 32 + stage * 2
 			enemy_reward = 260 + stage * 18
 		enemies.append({
-			"progress":-float(i) * 0.075, "hp":enemy_hp, "boss":is_boss,
+			"progress":-float(i) * 0.075, "lane":0.5, "hp":enemy_hp, "boss":is_boss, "attack_cd":0.5,
 			"damage":enemy_damage, "reward":enemy_reward
 		})
 	wave_active = true
@@ -397,7 +482,7 @@ func _refresh_map() -> void:
 func _update_hud() -> void:
 	cash_label.text = "GOLD %d (+%.1f/s)" % [int(floor(cash)), float(workers) * WORKER_RATE]
 	stage_label.text = "STAGE %d%s" % [stage, " BOSS" if stage % 10 == 0 else ""]
-	base_label.text = "BASE %d%%" % base_hp
+	base_label.text = "BASE %d/2000" % base_hp
 
 func _make_label(value: String, font_size: int) -> Label:
 	var label := Label.new()
