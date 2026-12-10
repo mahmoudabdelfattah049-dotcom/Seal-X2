@@ -80,7 +80,7 @@ func setup(match_config: Dictionary) -> void:
 			if int(player_data.get("id", 0)) == -1:
 				ai_data = player_data
 		if not ai_data.is_empty():
-			workers["-1"] = 5
+			workers["-1"] = 0
 			mine_alive["-1"] = true
 			wallets["-1"] = float(ai_data.get("starting_gold", 0))
 
