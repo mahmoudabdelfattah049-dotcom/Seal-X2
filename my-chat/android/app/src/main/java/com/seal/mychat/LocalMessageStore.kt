@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 class LocalMessageStore(context: Context) :
-    SQLiteOpenHelper(context, "mychat-local.db", null, 2) {
+    SQLiteOpenHelper(context, "mychat-local.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""
@@ -17,7 +17,8 @@ class LocalMessageStore(context: Context) :
                 message_type TEXT NOT NULL,
                 created_at TEXT NOT NULL,
                 pending INTEGER NOT NULL DEFAULT 0,
-                deleted_at TEXT
+                deleted_at TEXT,
+                edited_at TEXT
             )
         """.trimIndent())
         db.execSQL("CREATE INDEX cached_messages_created_idx ON cached_messages(created_at)")
@@ -25,6 +26,7 @@ class LocalMessageStore(context: Context) :
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) db.execSQL("ALTER TABLE cached_messages ADD COLUMN deleted_at TEXT")
+        if (oldVersion < 3) db.execSQL("ALTER TABLE cached_messages ADD COLUMN edited_at TEXT")
     }
 
     @Synchronized
@@ -37,6 +39,7 @@ class LocalMessageStore(context: Context) :
             put("created_at", message.createdAt)
             put("pending", if (pending) 1 else 0)
             put("deleted_at", message.deletedAt)
+            put("edited_at", message.editedAt)
         }
         writableDatabase.insertWithOnConflict(
             "cached_messages", null, values, SQLiteDatabase.CONFLICT_REPLACE
@@ -58,7 +61,7 @@ class LocalMessageStore(context: Context) :
     fun all(): List<ChatMessage> {
         val result = mutableListOf<ChatMessage>()
         readableDatabase.rawQuery(
-            "SELECT id,sender_id,body,message_type,created_at,pending,deleted_at FROM cached_messages ORDER BY created_at ASC",
+            "SELECT id,sender_id,body,message_type,created_at,pending,deleted_at,edited_at FROM cached_messages ORDER BY created_at ASC",
             null
         ).use { cursor ->
             while (cursor.moveToNext()) {
@@ -69,7 +72,8 @@ class LocalMessageStore(context: Context) :
                     messageType = cursor.getString(3),
                     createdAt = cursor.getString(4),
                     pending = cursor.getInt(5) == 1,
-                    deletedAt = if (cursor.isNull(6)) null else cursor.getString(6)
+                    deletedAt = if (cursor.isNull(6)) null else cursor.getString(6),
+                    editedAt = if (cursor.isNull(7)) null else cursor.getString(7)
                 )
             }
         }
