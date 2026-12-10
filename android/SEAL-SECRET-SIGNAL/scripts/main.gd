@@ -78,6 +78,11 @@ func _process(delta: float) -> void:
 	_update_hud()
 
 func _server_tick(delta: float) -> void:
+	if players.has(1):
+		players[1].input = move_input.limit_length(1.0)
+	for id_variant in kill_cooldowns.keys():
+		var killer_id := int(id_variant)
+		kill_cooldowns[killer_id] = maxf(0.0, float(kill_cooldowns[killer_id]) - delta)
 	if round_running:
 		round_elapsed += delta
 		safe_timer -= delta
@@ -91,6 +96,7 @@ func _server_tick(delta: float) -> void:
 			meeting_active = false
 			round_running = true
 			emergency_cooldown = EMERGENCY_COOLDOWN
+			_rpc_meeting_state.rpc(false, 0.0)
 			_broadcast_status("انتهى الاجتماع — استؤنفت الجولة")
 	if emergency_cooldown > 0.0:
 		emergency_cooldown = maxf(0.0, emergency_cooldown - delta)
@@ -120,6 +126,8 @@ func _server_tick(delta: float) -> void:
 	_sync_world()
 	if round_running or meeting_active:
 		_broadcast_snapshot()
+	if not is_host and meeting_active:
+		meeting_timer = maxf(0.0, meeting_timer - delta)
 
 func _build_world() -> void:
 	world_root = Node3D.new()
@@ -357,8 +365,13 @@ func _on_peer_connected(id: int) -> void:
 	players[id] = _new_player("PLAYER %d" % id)
 	_broadcast_status("انضم لاعب جديد — %d/%d" % [players.size(), MAX_PLAYERS])
 	if round_running or meeting_active:
-		rpc_id(id, "_rpc_private_role", false, [])
-		if not safe_sectors.is_empty():
+		var partner_ids: Array[int] = []
+		for other_variant in players.keys():
+			var other_id := int(other_variant)
+			if other_id != id and players[other_id].impostor:
+				partner_ids.append(other_id)
+		rpc_id(id, "_rpc_private_role", players[id].impostor, partner_ids)
+		if not players[id].impostor and not safe_sectors.is_empty():
 			rpc_id(id, "_rpc_private_safe_sectors", safe_sectors)
 	_broadcast_snapshot()
 	_refresh_roster()
@@ -572,6 +585,7 @@ func _begin_meeting(reason: String) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _rpc_meeting_state(active: bool, seconds: float) -> void:
 	meeting_active = active
+	round_running = not active
 	meeting_timer = seconds
 
 func _end_round(reason: String) -> void:
@@ -597,8 +611,6 @@ func _broadcast_snapshot() -> void:
 func _rpc_receive_snapshot(snapshot: Array) -> void:
 	for item in snapshot:
 		var id := int(item.id)
-		if id == local_id:
-			continue
 		if not avatars.has(id):
 			avatars[id] = _create_avatar(id, false)
 		var avatar: Node3D = avatars[id]
