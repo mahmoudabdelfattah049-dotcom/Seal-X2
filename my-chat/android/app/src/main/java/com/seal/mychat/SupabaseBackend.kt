@@ -7,6 +7,7 @@ import io.github.jan.supabase.gotrue.gotrue
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.rpc
+import io.github.jan.supabase.postgrest.upsert
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.storage.Storage
@@ -38,6 +39,7 @@ data class ChatMessage(
     @SerialName("created_at") val createdAt: String,
     @SerialName("deleted_at") val deletedAt: String? = null,
     @SerialName("edited_at") val editedAt: String? = null,
+    @SerialName("reply_to") val replyTo: String? = null,
     @kotlinx.serialization.Transient val pending: Boolean = false
 )
 
@@ -58,7 +60,8 @@ data class NewChatMessage(
     val id: String,
     @SerialName("sender_id") val senderId: String,
     val body: String,
-    @SerialName("message_type") val messageType: String = "text"
+    @SerialName("message_type") val messageType: String = "text",
+    @SerialName("reply_to") val replyTo: String? = null
 )
 
 @Serializable
@@ -68,6 +71,33 @@ data class NewAttachment(
     @SerialName("object_path") val objectPath: String,
     @SerialName("mime_type") val mimeType: String,
     @SerialName("byte_size") val byteSize: Long
+)
+
+@Serializable
+data class MessageReaction(
+    @SerialName("message_id") val messageId: String,
+    @SerialName("user_id") val userId: String,
+    val emoji: String
+)
+
+@Serializable
+data class NewMessagePin(
+    @SerialName("message_id") val messageId: String,
+    @SerialName("user_id") val userId: String
+)
+
+@Serializable
+data class MessagePin(
+    @SerialName("message_id") val messageId: String,
+    @SerialName("user_id") val userId: String
+)
+
+@Serializable
+data class MessageReceipt(
+    @SerialName("message_id") val messageId: String,
+    @SerialName("user_id") val userId: String,
+    @SerialName("delivered_at") val deliveredAt: String? = null,
+    @SerialName("read_at") val readAt: String? = null
 )
 
 @Serializable
@@ -131,7 +161,7 @@ object MyChatBackend {
 
     suspend fun sendTextMessage(message: ChatMessage) {
         client.from("mc_messages").insert(
-            NewChatMessage(message.id, message.senderId, message.body.orEmpty(), message.messageType)
+            NewChatMessage(message.id, message.senderId, message.body.orEmpty(), message.messageType, message.replyTo)
         )
     }
 
@@ -168,6 +198,68 @@ object MyChatBackend {
             DeleteChatMessage(deletedAt = Instant.now().toString())
         ) {
             filter { eq("id", messageId) }
+        }
+    }
+
+    suspend fun loadReactions(): List<MessageReaction> =
+        client.from("mc_reactions").select().decodeList<MessageReaction>()
+
+    suspend fun toggleReaction(messageId: String, userId: String, emoji: String) {
+        val existing = client.from("mc_reactions").select {
+            filter {
+                eq("message_id", messageId)
+                eq("user_id", userId)
+                eq("emoji", emoji)
+            }
+        }.decodeList<MessageReaction>()
+        if (existing.isEmpty()) {
+            client.from("mc_reactions").insert(MessageReaction(messageId, userId, emoji))
+        } else {
+            client.from("mc_reactions").delete {
+                filter {
+                    eq("message_id", messageId)
+                    eq("user_id", userId)
+                    eq("emoji", emoji)
+                }
+            }
+        }
+    }
+
+    suspend fun loadPins(): List<MessagePin> =
+        client.from("mc_message_pins").select().decodeList<MessagePin>()
+
+    suspend fun togglePin(messageId: String, userId: String) {
+        val existing = client.from("mc_message_pins").select {
+            filter {
+                eq("message_id", messageId)
+                eq("user_id", userId)
+            }
+        }.decodeList<MessagePin>()
+        if (existing.isEmpty()) {
+            client.from("mc_message_pins").insert(NewMessagePin(messageId, userId))
+        } else {
+            client.from("mc_message_pins").delete {
+                filter {
+                    eq("message_id", messageId)
+                    eq("user_id", userId)
+                }
+            }
+        }
+    }
+
+    suspend fun loadReceipts(): List<MessageReceipt> =
+        client.from("mc_message_receipts").select().decodeList<MessageReceipt>()
+
+    suspend fun markRead(messageId: String, userId: String) {
+        client.from("mc_message_receipts").upsert(
+            MessageReceipt(
+                messageId = messageId,
+                userId = userId,
+                deliveredAt = Instant.now().toString(),
+                readAt = Instant.now().toString()
+            )
+        ) {
+            onConflict = "message_id,user_id"
         }
     }
 }
