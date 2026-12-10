@@ -18,7 +18,8 @@ class LocalMessageStore(context: Context) :
                 created_at TEXT NOT NULL,
                 pending INTEGER NOT NULL DEFAULT 0,
                 deleted_at TEXT,
-                edited_at TEXT
+                edited_at TEXT,
+                reply_to TEXT
             )
         """.trimIndent())
         db.execSQL("CREATE INDEX cached_messages_created_idx ON cached_messages(created_at)")
@@ -40,6 +41,7 @@ class LocalMessageStore(context: Context) :
             put("pending", if (pending) 1 else 0)
             put("deleted_at", message.deletedAt)
             put("edited_at", message.editedAt)
+            put("reply_to", message.replyTo)
         }
         writableDatabase.insertWithOnConflict(
             "cached_messages", null, values, SQLiteDatabase.CONFLICT_REPLACE
@@ -73,7 +75,8 @@ class LocalMessageStore(context: Context) :
                     createdAt = cursor.getString(4),
                     pending = cursor.getInt(5) == 1,
                     deletedAt = if (cursor.isNull(6)) null else cursor.getString(6),
-                    editedAt = if (cursor.isNull(7)) null else cursor.getString(7)
+                    editedAt = if (cursor.isNull(7)) null else cursor.getString(7),
+                    replyTo = if (cursor.isNull(8)) null else cursor.getString(8)
                 )
             }
         }
