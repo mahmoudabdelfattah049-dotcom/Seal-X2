@@ -40,7 +40,7 @@ A 2D, landscape-first Android real-time strategy game prototype built with Godot
 - Starting wallet: 900 gold.
 - Free personal mine at match start.
 - Worker: 100 gold, 0.8 gold/second.
-- Twelve workers maximum in the current solo prototype. Per-player limits in a team match are planned, not implemented.
+- Twelve workers maximum per player in hotspot matches; teammates each have their own mine and worker cap.
 - Twelve workers generate 9.6 gold/second, or 576 gold/minute per player.
 - Income is continuous and mines do not deplete.
 - Combat and wave-clear rewards provide alternative income so players are not restricted to waiting for mining.
