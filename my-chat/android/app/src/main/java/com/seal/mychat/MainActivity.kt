@@ -81,9 +81,13 @@ private fun MyChatApp() {
     var pins by remember { mutableStateOf<List<MessagePin>>(emptyList()) }
     var readMessageIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var appearanceOpen by remember { mutableStateOf(false) }
+    val uiPrefs = remember { context.getSharedPreferences("mychat-ui", 0) }
     var accentColor by remember {
-        mutableStateOf(Color(context.getSharedPreferences("mychat-ui", 0).getInt("accent", 0xFFFF6B91.toInt())))
+        mutableStateOf(Color(uiPrefs.getInt("accent", 0xFFFF6B91.toInt())))
     }
+    var bubbleRadius by remember { mutableIntStateOf(uiPrefs.getInt("bubbleRadius", 18)) }
+    var fontScale by remember { mutableFloatStateOf(uiPrefs.getFloat("fontScale", 1.0f)) }
+    var chatSurface by remember { mutableStateOf(Color(uiPrefs.getInt("chatSurface", 0xFF10121B.toInt()))) }
     val visibleMessages = messages.filter {
         searchQuery.isBlank() || it.body.orEmpty().contains(searchQuery, ignoreCase = true)
     }
@@ -198,7 +202,7 @@ private fun MyChatApp() {
     )) {
         Box(
             Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color(0xFF25243A), Ink, Color(0xFF121724)))
+                Brush.verticalGradient(listOf(chatSurface.copy(alpha = 0.94f), chatSurface, chatSurface.copy(alpha = 0.88f)))
             ).padding(22.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -368,7 +372,7 @@ private fun MyChatApp() {
                                         Modifier.widthIn(max = 260.dp)
                                             .background(
                                                 if (mine) Color(0xFF58334A) else Color(0xFF292D3D),
-                                                RoundedCornerShape(18.dp)
+                                                RoundedCornerShape(bubbleRadius.dp)
                                             ).padding(horizontal = 14.dp, vertical = 10.dp)
                                     ) {
                                         message.replyTo?.let { replyId ->
@@ -379,7 +383,8 @@ private fun MyChatApp() {
                                         }
                                         Text(
                                             if (message.deletedAt != null) "تم حذف الرسالة" else message.body.orEmpty(),
-                                            color = if (message.deletedAt != null) Muted else Color.White
+                                            color = if (message.deletedAt != null) Muted else Color.White,
+                                            fontSize = (15f * fontScale).sp
                                         )
                                         val messageReactions = reactions.filter { it.messageId == message.id }
                                         if (messageReactions.isNotEmpty()) {
@@ -539,8 +544,7 @@ private fun MyChatApp() {
                                         Button(
                                             onClick = {
                                                 accentColor = tone
-                                                context.getSharedPreferences("mychat-ui", 0).edit()
-                                                    .putInt("accent", tone.value.toLong().toInt()).apply()
+                                                uiPrefs.edit().putInt("accent", tone.value.toLong().toInt()).apply()
                                             },
                                             colors = ButtonDefaults.buttonColors(containerColor = tone),
                                             contentPadding = PaddingValues(0.dp),
@@ -548,6 +552,41 @@ private fun MyChatApp() {
                                         ) {}
                                     }
                                 }
+                                Text("لون خلفية المحادثة")
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(
+                                        Color(0xFF10121B), Color(0xFF172333),
+                                        Color(0xFF24202E), Color(0xFF182A25)
+                                    ).forEach { tone ->
+                                        Button(
+                                            onClick = {
+                                                chatSurface = tone
+                                                uiPrefs.edit().putInt("chatSurface", tone.value.toLong().toInt()).apply()
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = tone),
+                                            contentPadding = PaddingValues(0.dp),
+                                            modifier = Modifier.size(34.dp)
+                                        ) {}
+                                    }
+                                }
+                                Text("استدارة الفقاعات: $bubbleRadius")
+                                Slider(
+                                    value = bubbleRadius.toFloat(),
+                                    onValueChange = {
+                                        bubbleRadius = it.toInt()
+                                        uiPrefs.edit().putInt("bubbleRadius", bubbleRadius).apply()
+                                    },
+                                    valueRange = 8f..28f
+                                )
+                                Text("حجم الخط: ${(fontScale * 100).toInt()}%")
+                                Slider(
+                                    value = fontScale,
+                                    onValueChange = {
+                                        fontScale = it
+                                        uiPrefs.edit().putFloat("fontScale", fontScale).apply()
+                                    },
+                                    valueRange = 0.85f..1.25f
+                                )
                             }
                         },
                         confirmButton = {
