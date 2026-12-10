@@ -147,7 +147,8 @@ func _process(delta: float) -> void:
 	income_clock += delta
 	if income_clock >= 1.0:
 		income_clock -= 1.0
-		cash += float(workers) * WORKER_RATE
+		if mines > 0:
+			cash += float(workers) * WORKER_RATE
 		_update_hud()
 	if mode == "COOP" and wave_active:
 		tower_clock += delta
@@ -300,7 +301,7 @@ func _update_enemy_combat(delta: float) -> void:
 			if building.hp <= 0.0:
 				if building.kind == "mine":
 					mines = maxi(0, mines - 1)
-					workers = mini(workers, mines * 4)
+					workers = 0
 				structures.remove_at(target_building)
 				message_label.text = "%s was destroyed!" % BUILDINGS.get(building.kind, {"name":"Building"}).name
 			else:
@@ -324,7 +325,7 @@ func _damage_base(raw_damage: int) -> void:
 	for building in structures:
 		if building.kind == "wall" and building.get("complete", true):
 			wall_count += 1
-	var reduction := minf(0.70, float(wall_count) * 0.08)
+	var reduction := minf(0.85, float(wall_count) * 0.08 + float(wall_level - 1) * 0.01)
 	var final_damage := maxi(1, int(ceil(float(raw_damage) * (1.0 - reduction))))
 	base_hp = maxi(0, base_hp - final_damage)
 
@@ -386,20 +387,17 @@ func _on_map_cell_pressed(cell: Vector2i) -> void:
 	if selected_build != "wall" and _active_construction_count() >= MAX_CONCURRENT_BUILDS:
 		message_label.text = "Construction limit: only 2 buildings at once."
 		return
-	if selected_build == "mine" and mines >= MAX_MINES:
-		message_label.text = "Mine limit reached (%d)." % MAX_MINES
-		return
-	if cash < int(data.cost):
+		if cash < int(data.cost):
 		message_label.text = "Not enough gold. Need %d." % data.cost
 		return
 	if not _valid_build_cell(cell):
 		return
 	cash -= int(data.cost)
 	var build_time := float(data.get("build_time", 0.0))
-	structures.append({"kind":selected_build, "cell":cell, "lane":float(cell.y) / 8.0, "hp":data.hp, "max_hp":data.hp, "build_remaining":build_time, "complete":build_time <= 0.0})
-	if selected_build == "mine":
-		mines += 1
-	message_label.text = "%s %s." % [data.name, "completed instantly" if build_time <= 0.0 else "construction started (%.0f sec)" % build_time]
+	var wall_multiplier := 1.0 + 0.28 * float(wall_level - 1) if selected_build == "wall" else 1.0
+	var building_hp := float(data.hp) * wall_multiplier
+	structures.append({"kind":selected_build, "cell":cell, "lane":float(cell.y) / 8.0, "hp":building_hp, "max_hp":building_hp, "level":wall_level if selected_build == "wall" else 1, "build_remaining":build_time, "complete":build_time <= 0.0})
+		message_label.text = "%s %s." % [data.name, "completed instantly" if build_time <= 0.0 else "construction started (%.0f sec)" % build_time]
 	_refresh_map()
 	_update_hud()
 
@@ -451,23 +449,45 @@ func _build_mine(cell: Vector2i) -> void:
 
 
 func _buy_worker() -> void:
-	var completed_mines := 0
-	for building in structures:
-		if building.kind == "mine" and building.get("complete", true):
-			completed_mines += 1
-	if completed_mines == 0:
-		message_label.text = "Wait for a mine to finish construction first."
+	if mines <= 0:
+		message_label.text = "Your team's free mine has been destroyed."
 		return
-	if workers >= MAX_WORKERS or workers >= completed_mines * 4:
-		message_label.text = "Worker capacity reached. Build another mine (max %d workers)." % MAX_WORKERS
+	if workers >= MAX_WORKERS_PER_PLAYER:
+		message_label.text = "Your worker limit is 12 per player."
 		return
 	if cash < WORKER_COST:
 		message_label.text = "A worker costs %d gold." % WORKER_COST
 		return
 	cash -= WORKER_COST
 	workers += 1
-	message_label.text = "Worker hired • +%.1f gold/second." % WORKER_RATE
+	message_label.text = "Worker hired • %d/12 • +%.1f gold/second." % [workers, WORKER_RATE]
 	_update_hud()
+
+func _upgrade_wall() -> void:
+	if wall_level >= 25:
+		message_label.text = "Fortification has reached maximum level 25."
+		return
+	var cost := int(round(180.0 * pow(float(wall_level), 1.22)))
+	if cash < cost:
+		message_label.text = "Wall level %d upgrade costs %d gold." % [wall_level + 1, cost]
+		return
+	cash -= cost
+	wall_level += 1
+	var hp_multiplier := 1.0 + 0.28 * float(wall_level - 1)
+	for i in range(structures.size()):
+		var building: Dictionary = structures[i]
+		if building.kind == "wall":
+			var new_max_hp := 900.0 * hp_multiplier
+			var old_max_hp := maxf(1.0, float(building.get("max_hp", 900.0)))
+			var health_ratio := clampf(float(building.hp) / old_max_hp, 0.0, 1.0)
+			building.max_hp = new_max_hp
+			building.hp = new_max_hp * health_ratio
+			building.level = wall_level
+			structures[i] = building
+	message_label.text = "TEAM WALL UPGRADED • LEVEL %d/25 • HP x%.2f" % [wall_level, hp_multiplier]
+	_refresh_map()
+	_update_hud()
+
 
 func _deploy_unit(cell: Vector2i) -> void:
 	var data: Dictionary = UNITS[selected_unit]
@@ -500,7 +520,9 @@ func _start_wave() -> void:
 		stage = 1
 		mines = 0
 		workers = 0
+		wall_level = 1
 		structures.clear()
+		_add_starting_mine()
 		friendly_units.clear()
 		enemies.clear()
 		wave_cleared = false
@@ -533,7 +555,7 @@ func _refresh_map() -> void:
 
 func _update_hud() -> void:
 	cash_label.text = "GOLD %d (+%.1f/s)" % [int(floor(cash)), float(workers) * WORKER_RATE]
-	stage_label.text = "STAGE %d%s" % [stage, " BOSS" if stage % 10 == 0 else ""]
+	stage_label.text = "STAGE %d%s • WALL %d/25" % [stage, " BOSS" if stage % 10 == 0 else "", wall_level]
 	base_label.text = "BASE %d/2000" % base_hp
 
 func _make_label(value: String, font_size: int) -> Label:
