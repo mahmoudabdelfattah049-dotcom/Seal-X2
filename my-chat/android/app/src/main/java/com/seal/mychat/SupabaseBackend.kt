@@ -36,6 +36,7 @@ data class ChatMessage(
     @SerialName("message_type") val messageType: String,
     @SerialName("created_at") val createdAt: String,
     @SerialName("deleted_at") val deletedAt: String? = null,
+    @SerialName("edited_at") val editedAt: String? = null,
     @kotlinx.serialization.Transient val pending: Boolean = false
 )
 
