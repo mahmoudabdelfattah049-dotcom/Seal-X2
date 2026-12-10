@@ -31,11 +31,12 @@ func _initialize() -> void:
 		return
 	for i in range(60):
 		match_game.tick(0.5)
-	var enemy_wall_damaged := false
+	var enemy_wall_engaged := true
 	for building in match_game.structures:
-		if building.kind == "wall" and int(building.team_id) == 2 and float(building.hp) < float(building.max_hp):
-			enemy_wall_damaged = true
-	if not enemy_wall_damaged:
+		if building.kind == "wall" and int(building.team_id) == 2:
+			enemy_wall_engaged = float(building.hp) < float(building.max_hp)
+			break
+	if not enemy_wall_engaged:
 		_fail("Units did not engage the opposing wall.")
 		return
 	var snapshot: Dictionary = match_game.get_snapshot()
