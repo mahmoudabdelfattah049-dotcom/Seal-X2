@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F2D99A"/>
+      <stop offset="0.52" stop-color="#C59B50"/>
+      <stop offset="1" stop-color="#8F682D"/>
+    </linearGradient>
+    <radialGradient id="puck" cx="35%" cy="28%" r="75%">
+      <stop offset="0" stop-color="#FFF0C7"/>
+      <stop offset="0.45" stop-color="#D6B46F"/>
+      <stop offset="1" stop-color="#9B7132"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#090B0D"/>
+  <rect x="23" y="23" width="466" height="466" rx="91" fill="none" stroke="url(#gold)" stroke-width="10"/>
+  <rect x="62" y="62" width="388" height="388" rx="54" fill="none" stroke="#6F572F" stroke-width="5"/>
+  <path d="M256 66 V446" stroke="#6F572F" stroke-width="4" stroke-dasharray="10 13" opacity=".9"/>
+  <circle cx="256" cy="256" r="76" fill="none" stroke="#9C793F" stroke-width="5"/>
+  <path d="M142 360 L282 220" stroke="#D9B66D" stroke-width="35" stroke-linecap="round"/>
+  <path d="M142 360 L282 220" stroke="#F5E1B0" stroke-width="8" stroke-linecap="round" opacity=".55"/>
+  <circle cx="130" cy="372" r="54" fill="url(#gold)" stroke="#F2D99A" stroke-width="9"/>
+  <circle cx="130" cy="372" r="29" fill="#151719" stroke="#8C682F" stroke-width="5"/>
+  <circle cx="352" cy="150" r="42" fill="url(#puck)" stroke="#F3D99D" stroke-width="8"/>
+  <circle cx="339" cy="137" r="10" fill="#FFF4D8" opacity=".75"/>
+  <path d="M310 340 H392" stroke="#B48A43" stroke-width="8" stroke-linecap="round"/>
+  <path d="M351 299 V381" stroke="#B48A43" stroke-width="8" stroke-linecap="round"/>
+</svg>

@@ -660,7 +660,7 @@ func _draw() -> void:
 		draw_set_transform(Vector2(s.x, s.y), PI)
 	draw_string(ThemeDB.fallback_font, Vector2(22, 76), mode_name.to_upper() + "  •  " + play_style.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, s.x - 44, 13, accent)
 	draw_string(ThemeDB.fallback_font, Vector2(0, 105), str(blue_score) + "     —     " + str(red_score), HORIZONTAL_ALIGNMENT_CENTER, s.x, 25, CREAM)
-	draw_rect(board_rect, _table_color(), true, 18)
+	draw_rect(board_rect, _table_color(), true)
 	draw_rect(board_rect, accent, false, 3)
 	var mid := board_rect.get_center()
 	draw_line(Vector2(board_rect.position.x, mid.y), Vector2(board_rect.end.x, mid.y), LINE, 2)
@@ -670,7 +670,7 @@ func _draw() -> void:
 	if play_style == "Challenge Play":
 		for obstacle in obstacles:
 			var rect := Rect2(board_rect.position + obstacle.position * board_rect.size, obstacle.size * board_rect.size)
-			draw_rect(rect, Color("#3B3429"), true, 6)
+			draw_rect(rect, Color("#3B3429"), true)
 			draw_rect(rect, accent, false, 2)
 	for p in blue_paddles:
 		_draw_paddle(p, BLUE)
