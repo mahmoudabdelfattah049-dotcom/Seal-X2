@@ -403,7 +403,7 @@ func _on_map_cell_pressed(cell: Vector2i) -> void:
 	var wall_multiplier := 1.0 + 0.28 * float(wall_level - 1) if selected_build == "wall" else 1.0
 	var building_hp := float(data.hp) * wall_multiplier
 	structures.append({"kind":selected_build, "cell":cell, "lane":float(cell.y) / 8.0, "hp":building_hp, "max_hp":building_hp, "level":wall_level if selected_build == "wall" else 1, "build_remaining":build_time, "complete":build_time <= 0.0})
-		message_label.text = "%s %s." % [data.name, "completed instantly" if build_time <= 0.0 else "construction started (%.0f sec)" % build_time]
+	message_label.text = "%s %s." % [data.name, "completed instantly" if build_time <= 0.0 else "construction started (%.0f sec)" % build_time]
 	_refresh_map()
 	_update_hud()
 
@@ -448,11 +448,6 @@ func _install_wall_weapon(cell: Vector2i, weapon_type: String) -> void:
 	message_label.text = "%s mounted on wall. Upgrade is instant." % ("Arrow squad" if weapon_type == "wall_arrow" else "Siege launcher")
 	_refresh_map()
 	_update_hud()
-
-func _build_mine(cell: Vector2i) -> void:
-	selected_build = "mine"
-	_on_map_cell_pressed(cell)
-
 
 func _buy_worker() -> void:
 	if mines <= 0:
