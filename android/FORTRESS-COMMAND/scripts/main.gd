@@ -91,9 +91,9 @@ func _build_interface() -> void:
 
 	var mode_bar := HBoxContainer.new()
 	root.add_child(mode_bar)
-	_add_button(mode_bar, "CO-OP SURVIVAL", func(): _set_mode("COOP"))
-	_add_button(mode_bar, "CONQUEST", func(): _set_mode("PVP"))
-	status_label = _make_label("SOLO / CO-OP • defend the fortress", 14)
+	_add_button(mode_bar, "SOLO SURVIVAL", func(): _set_mode("COOP"))
+	_add_button(mode_bar, "CONQUEST • SOON", func(): _set_mode("PVP"))
+	status_label = _make_label("SOLO SURVIVAL • defend the fortress", 14)
 	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mode_bar.add_child(status_label)
 
@@ -366,11 +366,11 @@ func _damage_enemy(index: int, amount: float) -> void:
 func _set_mode(new_mode: String) -> void:
 	mode = new_mode
 	if mode == "COOP":
-		status_label.text = "SOLO / CO-OP SURVIVAL • offline waves"
+		status_label.text = "SOLO SURVIVAL • offline waves"
 		message_label.text = "Defend the base. Earn gold from workers, kills and cleared waves."
 	else:
-		status_label.text = "CONQUEST • local PvP mode foundation"
-		message_label.text = "Conquest economy and local match synchronization are the next multiplayer milestone."
+		status_label.text = "CONQUEST • multiplayer is not playable yet"
+		message_label.text = "Conquest is under development. Start Solo Survival for the playable offline campaign."
 	map_view.set_mode(mode)
 	_update_hud()
 
