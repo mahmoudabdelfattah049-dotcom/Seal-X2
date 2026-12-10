@@ -65,6 +65,7 @@ var lan_wallets: Dictionary = {}
 var lan_workers: Dictionary = {}
 var lan_snapshot_clock := 0.0
 var lan_controller
+var leave_lan_button: Button
 
 func _ready() -> void:
 	_build_interface()
@@ -165,6 +166,11 @@ func _build_interface() -> void:
 	footer.add_child(message_label)
 	_add_button(footer, "NEXT WAVE", func(): _start_wave())
 	_add_button(footer, "RESTART RUN", _restart_run)
+	leave_lan_button = Button.new()
+	leave_lan_button.text = "LEAVE LAN MATCH"
+	leave_lan_button.visible = false
+	leave_lan_button.pressed.connect(_leave_lan_match)
+	footer.add_child(leave_lan_button)
 
 func _process(delta: float) -> void:
 	if lan_match_active:
@@ -581,6 +587,9 @@ func _on_lan_match_started(config: Dictionary) -> void:
 	lan_local_team = lan_controller.get_player_team(lan_local_player_id)
 	NetworkManager.action_requested.connect(_on_lan_action_requested)
 	NetworkManager.match_snapshot_received.connect(_apply_lan_snapshot)
+	if not NetworkManager.connection_status_changed.is_connected(_on_lan_connection_status):
+		NetworkManager.connection_status_changed.connect(_on_lan_connection_status)
+	leave_lan_button.visible = true
 	mode = "PVP"
 	stage = 1
 	wave_active = true
@@ -592,6 +601,38 @@ func _on_lan_match_started(config: Dictionary) -> void:
 	_refresh_lan_view()
 	if NetworkManager.is_host:
 		_publish_lan_snapshot()
+
+func _on_lan_connection_status(message: String) -> void:
+	if lan_match_active and not NetworkManager.is_host and message == "Host disconnected. Match ended.":
+		_leave_lan_match()
+
+func _leave_lan_match() -> void:
+	if NetworkManager.action_requested.is_connected(_on_lan_action_requested):
+		NetworkManager.action_requested.disconnect(_on_lan_action_requested)
+	if NetworkManager.match_snapshot_received.is_connected(_apply_lan_snapshot):
+		NetworkManager.match_snapshot_received.disconnect(_apply_lan_snapshot)
+	if NetworkManager.connection_status_changed.is_connected(_on_lan_connection_status):
+		NetworkManager.connection_status_changed.disconnect(_on_lan_connection_status)
+	NetworkManager.close_session()
+	lan_match_active = false
+	lan_controller = null
+	lan_match_config.clear()
+	leave_lan_button.visible = false
+	mode = "COOP"
+	cash = STARTING_CASH
+	base_hp = 2000
+	stage = 1
+	wall_level = 1
+	workers = 0
+	mines = 0
+	structures.clear()
+	enemies.clear()
+	friendly_units.clear()
+	_add_starting_mine()
+	_start_wave()
+	status_label.text = "SOLO SURVIVAL • offline waves"
+	message_label.text = "Left the LAN match. A new solo run has started."
+	_update_hud()
 
 func _on_lan_action_requested(sender_id: int, action: Dictionary) -> void:
 	if not lan_match_active or not NetworkManager.is_host or not is_instance_valid(lan_controller):
