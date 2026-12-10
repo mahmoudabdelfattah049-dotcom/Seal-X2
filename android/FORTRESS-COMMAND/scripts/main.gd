@@ -770,6 +770,7 @@ func _on_host_requested(player_name: String) -> void:
 		NetworkManager.set_local_profile(player_name, lobby_panel.get_selected_team())
 		NetworkManager.configure_lobby("PVP", 900)
 		lobby_panel.set_host_controls(true)
+		lobby_panel.set_room_active(true)
 		lobby_panel.set_host_addresses(NetworkManager.get_local_addresses())
 		lobby_panel.set_lobby(NetworkManager.get_lobby_snapshot())
 
@@ -792,9 +793,12 @@ func _on_start_match_requested() -> void:
 	NetworkManager.start_match()
 
 func _on_network_status(message: String) -> void:
-	if message.contains("Host disconnected"):
+	if message.contains("Host disconnected") or message.contains("Connection failed"):
 		network_match_active = false
-		message_label.text = "HOST DISCONNECTED • Return to Solo Survival or create a new room."
+		message_label.text = "NETWORK DISCONNECTED • Return to Solo Survival or create a new room."
+		if is_instance_valid(lobby_panel):
+			lobby_panel.set_room_active(false)
+			lobby_panel.set_host_controls(false)
 	if is_instance_valid(lobby_panel):
 		lobby_panel.set_status(message)
 		if NetworkManager.is_host:
