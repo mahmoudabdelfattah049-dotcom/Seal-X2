@@ -147,9 +147,9 @@ func _process(delta: float) -> void:
 	if mode == "COOP" and wave_active:
 		tower_clock += delta
 		combat_clock += delta
-		if tower_clock >= 0.8:
-			tower_clock = 0.0
-			_tower_attack()
+		if tower_clock >= 0.25:
+			tower_clock -= 0.25
+			_tower_attack(0.25)
 		if combat_clock >= 0.25:
 			combat_clock = 0.0
 			_update_unit_combat(0.25)
@@ -175,17 +175,23 @@ func _process(delta: float) -> void:
 		_update_hud()
 
 
-func _tower_attack() -> void:
+func _tower_attack(delta: float) -> void:
 	if enemies.is_empty():
 		return
-	for building in structures:
+	for building_index in range(structures.size()):
+		var building: Dictionary = structures[building_index]
 		if not building.get("complete", true):
+			continue
+		building.attack_cd = maxf(0.0, float(building.get("attack_cd", 0.0)) - delta)
+		if float(building.attack_cd) > 0.0:
+			structures[building_index] = building
 			continue
 		var can_fire := ["tower", "cannon"].has(building.kind) or building.kind == "wall" and not building.get("weapon", "").is_empty()
 		if not can_fire:
 			continue
 		var attack_range := float(building.get("weapon_range", BUILDINGS[building.kind].range if BUILDINGS.has(building.kind) else 0.0))
 		var attack_damage := float(building.get("weapon_damage", BUILDINGS[building.kind].damage if BUILDINGS.has(building.kind) else 0.0))
+		var attack_rate := float(building.get("weapon_rate", BUILDINGS[building.kind].rate if BUILDINGS.has(building.kind) else 1.0))
 		var best_index := -1
 		var best_distance := 999.0
 		for i in range(enemies.size()):
@@ -195,6 +201,8 @@ func _tower_attack() -> void:
 				best_index = i
 		if best_index >= 0:
 			_damage_enemy(best_index, attack_damage)
+			building.attack_cd = attack_rate
+		structures[building_index] = building
 
 func _update_unit_combat(delta: float) -> void:
 	for i in range(friendly_units.size()):
