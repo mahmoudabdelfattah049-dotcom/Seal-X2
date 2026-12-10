@@ -395,6 +395,9 @@ func _on_peer_connected(id: int) -> void:
 
 func _on_peer_disconnected(id: int) -> void:
 	players.erase(id)
+	if avatars.has(id):
+		avatars[id].queue_free()
+		avatars.erase(id)
 	unsafe_timers.erase(id)
 	kill_cooldowns.erase(id)
 	camp_state.erase(id)
@@ -707,13 +710,22 @@ func _broadcast_snapshot() -> void:
 
 @rpc("authority", "call_remote", "unreliable")
 func _rpc_receive_snapshot(snapshot: Array) -> void:
+	var present_ids: Array[int] = []
 	for item in snapshot:
 		var id := int(item.id)
+		present_ids.append(id)
 		if not avatars.has(id):
 			avatars[id] = _create_avatar(id, false)
 		var avatar: Node3D = avatars[id]
 		avatar.visible = bool(item.alive)
 		avatar.position = item.position
+	for existing_variant in avatars.keys():
+		var existing_id := int(existing_variant)
+		if not present_ids.has(existing_id):
+			avatars[existing_id].queue_free()
+			avatars.erase(existing_id)
+	if is_instance_valid(roster_label):
+		roster_label.text = "اللاعبون: %d/%d" % [snapshot.size(), MAX_PLAYERS]
 
 func _sync_world() -> void:
 	for id_variant in players.keys():
