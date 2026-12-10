@@ -670,8 +670,15 @@ func _refresh_map() -> void:
 
 func _update_hud() -> void:
 	cash_label.text = "GOLD %d • WORKERS %d/12 (+%.1f/s)" % [int(floor(cash)), workers, float(workers) * WORKER_RATE if mines > 0 else 0.0]
-	stage_label.text = "STAGE %d%s • WALL %d/25" % [stage, " BOSS" if stage % 10 == 0 else "", wall_level]
-	base_label.text = "BASE %d/2000" % base_hp
+	if network_match_active and player_economy.has(local_player_id):
+		var local_data: Dictionary = player_economy[local_player_id]
+		var own_team := int(local_data.get("team", 1))
+		wall_level = int(team_wall_levels.get(own_team, 1))
+		stage_label.text = ("PVP" if mode == "PVP" else "VS CPU • STAGE %d" % stage) + " • TEAM %d • WALL %d/25" % [own_team, wall_level]
+		base_label.text = "TEAM BASE %d/2000" % int(team_base_hp.get(own_team, 2000))
+	else:
+		stage_label.text = "STAGE %d%s • WALL %d/25" % [stage, " BOSS" if stage % 10 == 0 else "", wall_level]
+		base_label.text = "BASE %d/2000" % base_hp
 
 func _make_label(value: String, font_size: int) -> Label:
 	var label := Label.new()
@@ -818,6 +825,8 @@ func _on_network_match_started(config: Dictionary) -> void:
 		mines = 1
 	message_label.text = "LOCAL MATCH READY • Team funds split fairly by player count. Choose your side."
 	selected_target_team = _first_enemy_team_for(local_player_id)
+	if is_instance_valid(target_team_picker) and selected_target_team > 0:
+		target_team_picker.select(selected_target_team - 1)
 	lobby_layer.visible = false
 	map_view.set_mode("PVP" if mode == "PVP" else "COOP")
 	_refresh_map()
