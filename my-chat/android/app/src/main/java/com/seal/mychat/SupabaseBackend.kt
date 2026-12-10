@@ -3,7 +3,7 @@ package com.seal.mychat
 import com.seal.mychat.BuildConfig
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.gotrue.GoTrue
-import io.github.jan.supabase.gotrue.auth
+import io.github.jan.supabase.gotrue.gotrue
 import io.github.jan.supabase.gotrue.providers.builtin.Anonymous
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.from
@@ -39,7 +39,7 @@ object MyChatBackend {
     }
 
     suspend fun ensureAnonymousSession(): String {
-        val existing = client.auth.currentSessionOrNull()
+        val existing = client.gotrue.currentSessionOrNull()
         if (existing != null) {
             val currentUser = client.auth.retrieveUserForCurrentSession()
             return currentUser.id
@@ -55,10 +55,7 @@ object MyChatBackend {
     }
 
     suspend fun claimInvite(code: String, username: String, avatarPath: String?) {
-        client.postgrest.rpc(
-            function = "mc_claim_invite",
-            parameters = InviteClaim(code, username, avatarPath)
-        )
+        client.postgrest.rpc("mc_claim_invite", InviteClaim(code, username, avatarPath))
     }
 
     suspend fun getProfile(userId: String): ChatProfile =
