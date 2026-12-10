@@ -51,7 +51,9 @@ func _run_tests() -> void:
 		return
 	arena.finger_to_paddle.clear()
 
-	if not _check(arena.PADDLE_RADIUS == 42.0, "Striker radius must use the enlarged collision size"):
+	if not _check(arena.PADDLE_RADIUS == 84.0, "Striker radius must use the second size increase"):
+		return
+	if not _check(arena.PUCK_RADIUS == 19.0, "Puck radius must be enlarged"):
 		return
 	var old_position: Vector2 = arena.red_paddles[0]
 	var requested_position := Vector2(240.0, arena.board_rect.get_center().y + 90.0)
@@ -69,6 +71,12 @@ func _run_tests() -> void:
 		return
 	if not _check(arena.puck.distance_to(striker) >= arena.PADDLE_RADIUS + arena.PUCK_RADIUS, "Collision resolution must separate overlapping puck and striker"):
 		return
+	var slow_hit_speed := arena.puck_velocity.length()
+	arena.puck = striker + Vector2(50.0, 0.0)
+	arena.puck_velocity = Vector2(-120.0, 0.0)
+	arena._collide_paddle(striker, 1, Vector2(-650.0, 0.0))
+	if not _check(arena.puck_velocity.length() > slow_hit_speed, "A faster striker hit must create a faster puck"):
+		return
 	var bounced_velocity: Vector2 = arena.puck_velocity
 	arena._collide_paddle(striker, 1, Vector2.ZERO)
 	if not _check(arena.puck_velocity.is_equal_approx(bounced_velocity), "A separated puck must not receive repeated collision impulses"):
@@ -76,6 +84,17 @@ func _run_tests() -> void:
 
 	arena._capture_replay(0.081)
 	if not _check(arena.replay_frames.size() == 1, "Replay capture must store a frame"):
+		return
+
+	arena.opponent = "Computer"
+	arena.mode_name = "Classic Match"
+	arena.difficulty = "Impossible"
+	arena.puck = Vector2(arena.board_rect.get_center().x + 90.0, arena.board_rect.position.y + 250.0)
+	arena.puck_velocity = Vector2(220.0, -420.0)
+	arena._update_ai(0.016)
+	if not _check(arena.blue_targets[0].x >= arena.board_rect.position.x + arena.PADDLE_RADIUS, "Impossible AI must predict and clamp its interception"):
+		return
+	if not _check(arena.ai_speed >= 1500.0, "Impossible AI must use the highest reaction speed"):
 		return
 
 	arena.team_format = "2v1"
