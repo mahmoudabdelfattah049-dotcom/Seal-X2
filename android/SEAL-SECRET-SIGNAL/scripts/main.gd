@@ -44,6 +44,7 @@ var role_label: Label
 var safe_label: Label
 var signal_label: Label
 var ip_input: LineEdit
+var host_ip_label: Label
 var duration_select: OptionButton
 var start_button: Button
 var action_button: Button
@@ -324,6 +325,10 @@ func _build_ui() -> void:
 	host_btn.text = "إنشاء غرفة"
 	host_btn.pressed.connect(_host_game)
 	col.add_child(host_btn)
+	host_ip_label = Label.new()
+	host_ip_label.text = "عنوان IP سيظهر هنا بعد إنشاء الغرفة."
+	host_ip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(host_ip_label)
 	ip_input = LineEdit.new()
 	ip_input.placeholder_text = "IP جهاز الهوست"
 	ip_input.text = "192.168.4.1"
@@ -399,7 +404,16 @@ func _host_game() -> void:
 	players[local_id] = _new_player("HOST")
 	_refresh_roster()
 	start_button.disabled = false
-	_set_status("الغرفة جاهزة على المنفذ %d — شارك IP نقطة الاتصال مع أصدقائك." % PORT)
+	var addresses := _get_local_ipv4_addresses()
+	host_ip_label.text = "IP الهوست: " + ("، ".join(addresses) if not addresses.is_empty() else "تعذر اكتشافه — افحص إعدادات الشبكة")
+	_set_status("الغرفة جاهزة على المنفذ %d — شارك عنوان IP الظاهر مع اللاعبين." % PORT)
+
+func _get_local_ipv4_addresses() -> PackedStringArray:
+	var result: PackedStringArray = []
+	for address in IP.get_local_addresses():
+		if address.contains(".") and not address.begins_with("127.") and not address.begins_with("169.254."):
+			result.append(address)
+	return result
 
 func _join_game() -> void:
 	if multiplayer.multiplayer_peer != null:
