@@ -1,41 +1,65 @@
 extends Node3D
 
+# SEAL: SECRET SIGNAL — server-authoritative local Wi-Fi prototype.
 const PORT := 24861
 const MAX_PLAYERS := 10
-const GAME_DURATION_OPTIONS := [90, 120, 300, 600]
-const SAFE_ZONE_MIN_SECONDS := 25.0
-const SAFE_ZONE_MAX_SECONDS := 35.0
-const UNSAFE_GRACE_SECONDS := 10.0
+const MIN_PLAYERS := 3
+const DURATIONS := [90, 120, 300, 600]
+const SAFE_MIN := 25.0
+const SAFE_MAX := 35.0
+const GRACE_SECONDS := 10.0
 const MEETING_SECONDS := 45.0
-const MEETING_REOPEN_SECONDS := 10.0
-const KILL_UNLOCK_SECONDS := 5.0
-const KILL_COOLDOWN_SECONDS := 30.0
+const EMERGENCY_COOLDOWN := 10.0
+const KILL_UNLOCK := 5.0
+const KILL_COOLDOWN := 30.0
+const MOVE_SPEED := 6.2
+const KILL_RANGE := 2.35
 
 var peer: ENetMultiplayerPeer
 var is_host := false
-var local_player_id := 1
-var players: Dictionary = {}
-var impostors: Array[int] = []
+var local_id := 1
+var players: Dictionary = {} # id -> authoritative state
+var avatars: Dictionary = {}
 var safe_sectors: Array[int] = []
-var round_seconds := 300
+var local_is_impostor := false
+var local_role_known := false
 var round_running := false
 var meeting_active := false
-var meeting_cooldown := 0.0
+var round_duration := 300.0
 var round_elapsed := 0.0
-var safe_zone_timer := 0.0
-var unsafe_grace: Dictionary = {}
+var safe_timer := 0.0
+var meeting_timer := 0.0
+var emergency_cooldown := 0.0
 var kill_cooldowns: Dictionary = {}
+var unsafe_timers: Dictionary = {}
+var move_input := Vector2.ZERO
+var move_send_accumulator := 0.0
 var ui: CanvasLayer
 var status_label: Label
-var address_input: LineEdit
-var duration_option: OptionButton
+var roster_label: Label
+var role_label: Label
+var safe_label: Label
+var ip_input: LineEdit
+var duration_select: OptionButton
+var start_button: Button
+var action_button: Button
+var sector_nodes: Array[Node3D] = []
+var safe_rings: Array[MeshInstance3D] = []
+var body_positions: Array[Vector3] = []
+var body_nodes: Array[Node3D] = []
 var world_root: Node3D
 var player_root: Node3D
-var sector_nodes: Array[Node3D] = []
+var meeting_countdown_label: Label
+var round_clock_label: Label
+
+const SECTOR_CENTERS := [Vector3(0, 0, -15), Vector3(15, 0, 0), Vector3(0, 0, 15), Vector3(-15, 0, 0)]
+const SECTOR_NAMES := ["المختبر", "الطاقة", "الإدارة", "المخازن"]
+const SECTOR_COLORS := [Color("#32b8d5"), Color("#e5a33d"), Color("#a78bfa"), Color("#45c58b")]
 
 func _ready() -> void:
+	randomize()
 	_build_world()
-	_build_menu()
+	_build_ui()
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected)
@@ -44,78 +68,156 @@ func _ready() -> void:
 	set_process(true)
 
 func _process(delta: float) -> void:
-	if not is_host or not round_running:
-		return
-	round_elapsed += delta
-	if meeting_cooldown > 0.0:
-		meeting_cooldown = maxf(0.0, meeting_cooldown - delta)
-	safe_zone_timer -= delta
-	if safe_zone_timer <= 0.0:
-		_rotate_safe_sectors()
-		safe_zone_timer = randf_range(SAFE_ZONE_MIN_SECONDS, SAFE_ZONE_MAX_SECONDS)
-	_check_unsafe_players(delta)
-	if round_elapsed >= round_seconds:
-		_end_round("انتهى الوقت")
+	if is_host:
+		_server_tick(delta)
+	elif multiplayer.multiplayer_peer != null and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		move_send_accumulator += delta
+		if move_send_accumulator >= 0.075:
+			move_send_accumulator = 0.0
+			rpc_id(1, "_rpc_submit_move", move_input)
+	_update_hud()
+
+func _server_tick(delta: float) -> void:
+	if round_running:
+		round_elapsed += delta
+		safe_timer -= delta
+		if safe_timer <= 0.0:
+			_rotate_safe_sectors()
+		if round_elapsed >= round_duration:
+			_end_round("انتهى الوقت")
+	if meeting_active:
+		meeting_timer -= delta
+		if meeting_timer <= 0.0:
+			meeting_active = false
+			round_running = true
+			emergency_cooldown = EMERGENCY_COOLDOWN
+			_broadcast_status("انتهى الاجتماع — استؤنفت الجولة")
+	if emergency_cooldown > 0.0:
+		emergency_cooldown = maxf(0.0, emergency_cooldown - delta)
+	for id_variant in players.keys():
+		var id := int(id_variant)
+		var state: Dictionary = players[id]
+		if not state.alive:
+			continue
+		var direction: Vector2 = state.input
+		if round_running and not meeting_active and direction.length() > 0.01:
+			var p: Vector3 = state.position
+			p.x += direction.x * MOVE_SPEED * delta
+			p.z += direction.y * MOVE_SPEED * delta
+			p.x = clampf(p.x, -21.0, 21.0)
+			p.z = clampf(p.z, -21.0, 21.0)
+			state.position = p
+		var sector := _sector_for_position(state.position)
+		state.sector = sector
+		if round_running and not meeting_active and not state.impostor and not safe_sectors.has(sector):
+			unsafe_timers[id] = float(unsafe_timers.get(id, 0.0)) + delta
+			if unsafe_timers[id] >= GRACE_SECONDS:
+				state.alive = false
+				_broadcast_status("تم إقصاء لاعب لعدم مغادرة قطاع الخطر")
+		else:
+			unsafe_timers[id] = 0.0
+		players[id] = state
+	_sync_world()
+	if round_running or meeting_active:
+		_broadcast_snapshot()
 
 func _build_world() -> void:
 	world_root = Node3D.new()
-	world_root.name = "Facility"
+	world_root.name = "ResearchFacility01"
 	add_child(world_root)
 	player_root = Node3D.new()
-	player_root.name = "Players"
+	player_root.name = "Crew"
 	world_root.add_child(player_root)
-	_make_floor(Vector3(0, -0.15, 0), Vector3(42, 0.3, 42), Color(0.055, 0.075, 0.105))
-	_make_box(Vector3(0, 0.1, 0), Vector3(8, 0.2, 8), Color(0.12, 0.17, 0.22))
-	_make_box(Vector3(0, 0.02, 0), Vector3(2.2, 0.08, 2.2), Color(0.1, 0.8, 0.95))
-	var centers := [Vector3(0, 0, -14), Vector3(14, 0, 0), Vector3(0, 0, 14), Vector3(-14, 0, 0)]
-	var colors := [Color(0.15,0.65,0.9), Color(0.8,0.55,0.15), Color(0.55,0.35,0.85), Color(0.2,0.7,0.45)]
+	_make_box(world_root, Vector3(0, -0.25, 0), Vector3(52, 0.5, 52), Color("#111d2b"))
+	_make_box(world_root, Vector3(0, -0.02, 0), Vector3(9.5, 0.12, 9.5), Color("#1c3444"))
+	_make_cylinder(world_root, Vector3(0, 0.15, 0), 2.6, 0.28, Color("#22b8cf"))
+	_make_cylinder(world_root, Vector3(0, 0.55, 0), 1.25, 1.0, Color("#e05252"))
+	_make_cylinder(world_root, Vector3(0, 1.1, 0), 0.28, 1.3, Color("#ffcc66"))
+	# Four distinct research wings with open doorways and connecting corridors.
 	for i in range(4):
-		var sector := Node3D.new()
-		sector.name = "Sector_%d" % i
-		sector.position = centers[i]
-		world_root.add_child(sector)
-		sector_nodes.append(sector)
-		_make_box_at(sector, Vector3(0,-0.02,0), Vector3(12,0.12,12), Color(0.07,0.1,0.14))
-		_make_box_at(sector, Vector3(0,0.35,0), Vector3(0.35,0.7,10), colors[i])
-		_make_box_at(sector, Vector3(-4,1.0,-4), Vector3(1.8,2,1.8), Color(0.16,0.22,0.3))
-		_make_box_at(sector, Vector3(4,1.0,4), Vector3(1.8,2,1.8), Color(0.16,0.22,0.3))
-		_make_box_at(sector, Vector3(0,1.5,-5.7), Vector3(12,3,0.3), Color(0.11,0.16,0.22))
-		_make_box_at(sector, Vector3(0,1.5,5.7), Vector3(12,3,0.3), Color(0.11,0.16,0.22))
-		_make_box_at(sector, Vector3(-5.7,1.5,0), Vector3(0.3,3,12), Color(0.11,0.16,0.22))
-		_make_box_at(sector, Vector3(5.7,1.5,0), Vector3(0.3,3,12), Color(0.11,0.16,0.22))
-		_make_box(Vector3(centers[i].x * 0.5, 0.04, centers[i].z * 0.5), Vector3(3.5,0.08,3.5), Color(0.12,0.2,0.25))
-	# Central meeting beacon
-	_make_cylinder(Vector3(0,0.65,0), 0.65, 1.3, Color(0.95,0.16,0.12))
+		var center: Vector3 = SECTOR_CENTERS[i]
+		var wing := Node3D.new()
+		wing.name = "Wing_%d" % i
+		wing.position = center
+		world_root.add_child(wing)
+		sector_nodes.append(wing)
+		_make_box(wing, Vector3(0, -0.02, 0), Vector3(13.2, 0.14, 13.2), Color("#192b3b"))
+		_make_box(wing, Vector3(0, 0.08, 0), Vector3(10.5, 0.08, 10.5), Color("#24394a"))
+		# Perimeter walls, leaving the inward-facing gate open.
+		_make_box(wing, Vector3(0, 1.45, -6.35), Vector3(13.2, 2.9, 0.32), Color("#33495b"))
+		_make_box(wing, Vector3(-6.35, 1.45, 0), Vector3(0.32, 2.9, 13.2), Color("#33495b"))
+		_make_box(wing, Vector3(6.35, 1.45, 0), Vector3(0.32, 2.9, 13.2), Color("#33495b"))
+		if i == 0:
+			_make_box(wing, Vector3(-3.35, 1.45, 6.35), Vector3(5.3, 2.9, 0.32), Color("#33495b"))
+			_make_box(wing, Vector3(3.35, 1.45, 6.35), Vector3(5.3, 2.9, 0.32), Color("#33495b"))
+		elif i == 1:
+			_make_box(wing, Vector3(-6.35, 1.45, -3.35), Vector3(0.32, 2.9, 5.3), Color("#33495b"))
+			_make_box(wing, Vector3(-6.35, 1.45, 3.35), Vector3(0.32, 2.9, 5.3), Color("#33495b"))
+		elif i == 2:
+			_make_box(wing, Vector3(-3.35, 1.45, -6.35), Vector3(5.3, 2.9, 0.32), Color("#33495b"))
+			_make_box(wing, Vector3(3.35, 1.45, -6.35), Vector3(5.3, 2.9, 0.32), Color("#33495b"))
+		else:
+			_make_box(wing, Vector3(6.35, 1.45, -3.35), Vector3(0.32, 2.9, 5.3), Color("#33495b"))
+			_make_box(wing, Vector3(6.35, 1.45, 3.35), Vector3(0.32, 2.9, 5.3), Color("#33495b"))
+		# Sector-specific equipment islands and luminous consoles.
+		_make_box(wing, Vector3(-3.4, 0.65, -2.8), Vector3(2.1, 1.3, 2.1), Color("#344b5d"))
+		_make_box(wing, Vector3(3.4, 0.65, 2.8), Vector3(2.1, 1.3, 2.1), Color("#344b5d"))
+		_make_box(wing, Vector3(0, 0.28, -4.6), Vector3(3.8, 0.55, 0.45), SECTOR_COLORS[i])
+		_make_cylinder(wing, Vector3(0, 0.18, 0), 1.3, 0.12, SECTOR_COLORS[i])
+		var ring := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 5.0
+		torus.outer_radius = 5.18
+		ring.mesh = torus
+		ring.position = center + Vector3(0, 0.14, 0)
+		var ring_mat := StandardMaterial3D.new()
+		ring_mat.albedo_color = Color("#50e890")
+		ring_mat.emission_enabled = true
+		ring_mat.emission = Color("#20e879")
+		ring.material_override = ring_mat
+		ring.visible = false
+		world_root.add_child(ring)
+		safe_rings.append(ring)
+	# Fast diagonal access corridors link adjacent wings around the hub.
+	_make_box(world_root, Vector3(0, 0.015, -8.5), Vector3(3.8, 0.08, 8.0), Color("#284657"))
+	_make_box(world_root, Vector3(8.5, 0.015, 0), Vector3(8.0, 0.08, 3.8), Color("#284657"))
+	_make_box(world_root, Vector3(0, 0.015, 8.5), Vector3(3.8, 0.08, 8.0), Color("#284657"))
+	_make_box(world_root, Vector3(-8.5, 0.015, 0), Vector3(8.0, 0.08, 3.8), Color("#284657"))
+	var camera := Camera3D.new()
+	camera.name = "TacticalCamera"
+	camera.position = Vector3(0, 39, 39)
+	camera.rotation_degrees = Vector3(-48, 0, 0)
+	camera.current = true
+	camera.fov = 58
+	add_child(camera)
+	var light := DirectionalLight3D.new()
+	light.rotation_degrees = Vector3(-55, -25, 0)
+	light.light_energy = 1.25
+	add_child(light)
+	var environment := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("#09131f")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#8da9c2")
+	env.ambient_light_energy = 0.65
+	environment.environment = env
+	add_child(environment)
 
-func _make_floor(pos: Vector3, size: Vector3, color: Color) -> void:
-	_make_box(pos, size, color)
-
-func _make_box(pos: Vector3, size: Vector3, color: Color) -> void:
+func _make_box(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> void:
 	var mesh := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	mesh.mesh = box
+	var shape := BoxMesh.new()
+	shape.size = size
+	mesh.mesh = shape
 	mesh.position = pos
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
-	mat.metallic = 0.25
-	mat.roughness = 0.7
-	mesh.material_override = mat
-	world_root.add_child(mesh)
-
-func _make_box_at(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> void:
-	var mesh := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	mesh.mesh = box
-	mesh.position = pos
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.metallic = 0.2
+	mat.metallic = 0.28
+	mat.roughness = 0.62
 	mesh.material_override = mat
 	parent.add_child(mesh)
 
-func _make_cylinder(pos: Vector3, radius: float, height: float, color: Color) -> void:
+func _make_cylinder(parent: Node3D, pos: Vector3, radius: float, height: float, color: Color) -> void:
 	var mesh := MeshInstance3D.new()
 	var shape := CylinderMesh.new()
 	shape.top_radius = radius
@@ -125,74 +227,117 @@ func _make_cylinder(pos: Vector3, radius: float, height: float, color: Color) ->
 	mesh.position = pos
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
+	mat.metallic = 0.35
+	mat.roughness = 0.5
 	mesh.material_override = mat
-	world_root.add_child(mesh)
+	parent.add_child(mesh)
 
-func _build_menu() -> void:
+func _build_ui() -> void:
 	ui = CanvasLayer.new()
 	add_child(ui)
 	var panel := PanelContainer.new()
-	panel.position = Vector2(24, 24)
-	panel.custom_minimum_size = Vector2(340, 0)
+	panel.position = Vector2(18, 16)
+	panel.custom_minimum_size = Vector2(330, 0)
 	ui.add_child(panel)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 10)
-	panel.add_child(column)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 7)
+	panel.add_child(col)
 	var title := Label.new()
 	title.text = "SEAL  /  SECRET SIGNAL"
-	title.add_theme_font_size_override("font_size", 24)
-	column.add_child(title)
-	var subtitle := Label.new()
-	subtitle.text = "LOCAL NETWORK • NO INTERNET"
-	subtitle.add_theme_font_size_override("font_size", 12)
-	column.add_child(subtitle)
-	duration_option = OptionButton.new()
-	for label in ["دقيقة ونصف", "دقيقتان", "5 دقائق", "10 دقائق"]:
-		duration_option.add_item(label)
-	duration_option.select(2)
-	column.add_child(duration_option)
-	var host_button := Button.new()
-	host_button.text = "إنشاء غرفة (HOST)"
-	host_button.pressed.connect(_host_game)
-	column.add_child(host_button)
-	address_input = LineEdit.new()
-	address_input.placeholder_text = "عنوان IP للهوست"
-	address_input.text = "192.168.1.1"
-	column.add_child(address_input)
-	var join_button := Button.new()
-	join_button.text = "انضمام إلى غرفة"
-	join_button.pressed.connect(_join_game)
-	column.add_child(join_button)
+	title.add_theme_font_size_override("font_size", 22)
+	col.add_child(title)
+	var sub := Label.new()
+	sub.text = "RESEARCH FACILITY 01  •  LOCAL WI-FI"
+	sub.add_theme_font_size_override("font_size", 11)
+	col.add_child(sub)
+	duration_select = OptionButton.new()
+	for label in ["90 ثانية", "دقيقتان", "5 دقائق", "10 دقائق"]:
+		duration_select.add_item(label)
+	duration_select.select(2)
+	col.add_child(duration_select)
+	var host_btn := Button.new()
+	host_btn.text = "إنشاء غرفة"
+	host_btn.pressed.connect(_host_game)
+	col.add_child(host_btn)
+	ip_input = LineEdit.new()
+	ip_input.placeholder_text = "IP جهاز الهوست"
+	ip_input.text = "192.168.4.1"
+	col.add_child(ip_input)
+	var join_btn := Button.new()
+	join_btn.text = "انضمام للغرفة"
+	join_btn.pressed.connect(_join_game)
+	col.add_child(join_btn)
+	start_button = Button.new()
+	start_button.text = "بدء الجولة (للهوست)"
+	start_button.pressed.connect(_start_round)
+	start_button.disabled = true
+	col.add_child(start_button)
+	role_label = Label.new()
+	role_label.text = "الدور: لم تبدأ الجولة"
+	role_label.add_theme_font_size_override("font_size", 16)
+	col.add_child(role_label)
+	safe_label = Label.new()
+	safe_label.text = "القطاعات الآمنة: —"
+	safe_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(safe_label)
+	round_clock_label = Label.new()
+	round_clock_label.text = "الوقت: —"
+	col.add_child(round_clock_label)
+	roster_label = Label.new()
+	roster_label.text = "اللاعبون: 0"
+	roster_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(roster_label)
 	status_label = Label.new()
-	status_label.text = "أنشئ غرفة على جهاز واحد واتصل بها من بقية الأجهزة."
+	status_label.text = "هوست واحد ينشئ نقطة اتصال، والبقية ينضمون عبر نفس الشبكة."
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(status_label)
-	var camera := Camera3D.new()
-	camera.name = "OverviewCamera"
-	camera.position = Vector3(0, 34, 34)
-	camera.rotation_degrees = Vector3(-42, 0, 0)
-	camera.current = true
-	add_child(camera)
-	var light := DirectionalLight3D.new()
-	light.rotation_degrees = Vector3(-55, -25, 0)
-	light.light_energy = 1.2
-	add_child(light)
+	col.add_child(status_label)
+	var controls := HBoxContainer.new()
+	col.add_child(controls)
+	_add_hold_button(controls, "◀", Vector2.LEFT)
+	_add_hold_button(controls, "▲", Vector2.UP)
+	_add_hold_button(controls, "▼", Vector2.DOWN)
+	_add_hold_button(controls, "▶", Vector2.RIGHT)
+	action_button = Button.new()
+	action_button.text = "بلاغ / طوارئ"
+	action_button.pressed.connect(_request_action)
+	col.add_child(action_button)
+	var help := Label.new()
+	help.text = "تحرك بالأزرار • البلاغ قرب جثة، والطوارئ من المركز"
+	help.add_theme_font_size_override("font_size", 11)
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(help)
+
+func _add_hold_button(parent: HBoxContainer, caption: String, direction: Vector2) -> void:
+	var button := Button.new()
+	button.text = caption
+	button.custom_minimum_size = Vector2(54, 48)
+	button.button_down.connect(func(): move_input += direction; move_input = move_input.limit_length(1.0))
+	button.button_up.connect(func(): move_input -= direction; move_input = move_input.limit_length(1.0))
+	parent.add_child(button)
 
 func _host_game() -> void:
+	if multiplayer.multiplayer_peer != null:
+		_set_status("أنت متصل بالفعل بغرفة.")
+		return
 	peer = ENetMultiplayerPeer.new()
-	var result := peer.create_server(PORT, MAX_PLAYERS)
+	var result := peer.create_server(PORT, MAX_PLAYERS - 1)
 	if result != OK:
-		_set_status("تعذر إنشاء الغرفة. رمز الخطأ: %s" % result)
+		_set_status("فشل إنشاء الغرفة. رمز الخطأ: %d" % result)
 		return
 	multiplayer.multiplayer_peer = peer
 	is_host = true
-	local_player_id = multiplayer.get_unique_id()
-	players[local_player_id] = {"name": "HOST", "alive": true, "sector": 0}
-	_set_status("الغرفة جاهزة • المنفذ %d • انتظر اتصال أصدقائك" % PORT)
+	local_id = multiplayer.get_unique_id()
+	players[local_id] = _new_player("HOST")
+	_refresh_roster()
+	start_button.disabled = false
+	_set_status("الغرفة جاهزة على المنفذ %d — شارك IP نقطة الاتصال مع أصدقائك." % PORT)
 
 func _join_game() -> void:
+	if multiplayer.multiplayer_peer != null:
+		_set_status("أنت متصل بالفعل.")
+		return
 	peer = ENetMultiplayerPeer.new()
-	var result := peer.create_client(address_input.text.strip_edges(), PORT)
+	var result := peer.create_client(ip_input.text.strip_edges(), PORT)
 	if result != OK:
 		_set_status("تعذر بدء الاتصال. راجع عنوان IP.")
 		return
@@ -200,15 +345,8 @@ func _join_game() -> void:
 	is_host = false
 	_set_status("جارٍ الاتصال بالهوست...")
 
-func _on_connected() -> void:
-	local_player_id = multiplayer.get_unique_id()
-	_set_status("تم الاتصال بالغرفة بنجاح.")
-
-func _on_connection_failed() -> void:
-	_set_status("فشل الاتصال. تأكد من اتصالكم بنفس نقطة الاتصال وعنوان IP.")
-
-func _on_server_disconnected() -> void:
-	_set_status("انقطع اتصال الهوست.")
+func _new_player(player_name: String) -> Dictionary:
+	return {"name": player_name, "position": Vector3.ZERO, "input": Vector2.ZERO, "alive": true, "impostor": false, "sector": -1}
 
 func _on_peer_connected(id: int) -> void:
 	if not is_host:
@@ -216,88 +354,329 @@ func _on_peer_connected(id: int) -> void:
 	if players.size() >= MAX_PLAYERS:
 		multiplayer.multiplayer_peer.disconnect_peer(id)
 		return
-	players[id] = {"name": "PLAYER %d" % id, "alive": true, "sector": 0}
-	_set_status("انضم لاعب جديد • العدد: %d" % players.size())
+	players[id] = _new_player("PLAYER %d" % id)
+	_broadcast_status("انضم لاعب جديد — %d/%d" % [players.size(), MAX_PLAYERS])
+	if round_running or meeting_active:
+		rpc_id(id, "_rpc_private_role", false, [])
+		if not safe_sectors.is_empty():
+			rpc_id(id, "_rpc_private_safe_sectors", safe_sectors)
+	_broadcast_snapshot()
+	_refresh_roster()
 
 func _on_peer_disconnected(id: int) -> void:
 	players.erase(id)
-	unsafe_grace.erase(id)
+	unsafe_timers.erase(id)
 	kill_cooldowns.erase(id)
 	if is_host:
-		_set_status("غادر لاعب • العدد: %d" % players.size())
+		_broadcast_status("غادر لاعب — %d متبقٍ" % players.size())
+		_refresh_roster()
+
+func _on_connected() -> void:
+	local_id = multiplayer.get_unique_id()
+	_set_status("اتصلت بالغرفة. انتظر بدء الجولة من الهوست.")
+
+func _on_connection_failed() -> void:
+	_set_status("فشل الاتصال. تأكد أن الجهازين على نفس نقطة الاتصال.")
+
+func _on_server_disconnected() -> void:
+	_set_status("انقطع اتصال الهوست.")
+	round_running = false
+	meeting_active = false
 
 func _start_round() -> void:
-	if not is_host or players.size() < 3:
-		_set_status("تحتاج إلى 3 لاعبين على الأقل.")
+	if not is_host:
 		return
-	var count := 1 if players.size() < 7 else 2
-	impostors.clear()
+	if players.size() < MIN_PLAYERS:
+		_set_status("تحتاج إلى 3 لاعبين على الأقل لبدء الجولة.")
+		return
+	var impostor_count := 1 if players.size() <= 6 else 2
 	var ids: Array = players.keys()
 	ids.shuffle()
-	for i in range(count):
-		impostors.append(int(ids[i]))
-	round_seconds = GAME_DURATION_OPTIONS[duration_option.selected]
+	for id in players:
+		players[id].impostor = ids.slice(0, impostor_count).has(id)
+		players[id].alive = true
+		players[id].position = Vector3.ZERO
+		players[id].input = Vector2.ZERO
+		unsafe_timers[id] = 0.0
+		kill_cooldowns[id] = 0.0
+	round_duration = float(DURATIONS[duration_select.selected])
 	round_elapsed = 0.0
-	safe_zone_timer = randf_range(SAFE_ZONE_MIN_SECONDS, SAFE_ZONE_MAX_SECONDS)
 	meeting_active = false
-	meeting_cooldown = 0.0
-	kill_cooldowns.clear()
-	_rotate_safe_sectors()
+	emergency_cooldown = 0.0
+	body_positions.clear()
+	for body in body_nodes:
+		body.queue_free()
+	body_nodes.clear()
+	for id_variant in players.keys():
+		var id := int(id_variant)
+		var partners: Array[int] = []
+		for other in ids:
+			if other != id and players[other].impostor:
+				partners.append(int(other))
+		if id == 1:
+			local_is_impostor = players[id].impostor
+			local_role_known = true
+			_show_private_role(local_is_impostor, partners)
+		else:
+			rpc_id(id, "_rpc_private_role", players[id].impostor, partners)
 	round_running = true
-	_set_status("بدأت الجولة • %d لاعب • %d مجرم" % [players.size(), count])
+	_rotate_safe_sectors()
+	_broadcast_status("بدأت الجولة — %d لاعبين" % players.size())
+	_broadcast_snapshot()
+	_refresh_roster()
 
 func _rotate_safe_sectors() -> void:
-	var sectors := [0, 1, 2, 3]
-	sectors.shuffle()
-	safe_sectors = [sectors[0], sectors[1]]
-	# Only clients classified as ordinary players receive safe-sector indicators.
-	for id in players:
-		var knows_safe_zones := not impostors.has(int(id))
-		if int(id) == multiplayer.get_unique_id():
-			_update_safe_zone_visuals(safe_sectors if knows_safe_zones else [])
-	_set_status("تم تحديث القطاعات الآمنة." if is_host else "")
+	var choices := [0, 1, 2, 3]
+	choices.shuffle()
+	safe_sectors = [choices[0], choices[1]]
+	safe_timer = randf_range(SAFE_MIN, SAFE_MAX)
+	for id_variant in players.keys():
+		var id := int(id_variant)
+		if not players[id].impostor:
+			if id == 1:
+				_apply_safe_sectors(safe_sectors)
+			else:
+				rpc_id(id, "_rpc_private_safe_sectors", safe_sectors)
+	_broadcast_status("تغيرت إشارات القطاعات الآمنة.")
 
-func _update_safe_zone_visuals(_visible_sectors: Array) -> void:
-	# Visual indicator replication is intentionally separated from role data.
-	# The next networking milestone will deliver this list only to ordinary clients.
-	pass
+@rpc("authority", "call_remote", "reliable")
+func _rpc_private_role(is_impostor: bool, partners: Array) -> void:
+	local_is_impostor = is_impostor
+	local_role_known = true
+	_show_private_role(is_impostor, partners)
 
-func _check_unsafe_players(_delta: float) -> void:
-	# Server-authoritative grace timers and elimination are implemented with replicated player movement.
-	pass
+func _show_private_role(is_impostor: bool, partners: Array) -> void:
+	role_label.text = "دورك: %s" % ("مندس" if is_impostor else "فرد طاقم")
+	if is_impostor:
+		safe_label.text = "أنت لا ترى إشارات الأمان."
+		if not partners.is_empty():
+			role_label.text += " • شريكك: " + str(partners)
+	else:
+		safe_label.text = "راقب إشارات القطاعات الآمنة."
 
-func request_emergency() -> void:
-	if not round_running or meeting_active or meeting_cooldown > 0.0:
+@rpc("authority", "call_remote", "reliable")
+func _rpc_private_safe_sectors(sectors: Array) -> void:
+	_apply_safe_sectors(sectors)
+
+func _apply_safe_sectors(sectors: Array) -> void:
+	if local_is_impostor:
+		safe_label.text = "أنت لا ترى إشارات الأمان."
+		for ring in safe_rings:
+			ring.visible = false
+		return
+	safe_label.text = "الآمن: " + "، ".join(_sector_name(int(s)) for s in sectors)
+	for i in range(4):
+		safe_rings[i].visible = sectors.has(i)
+
+func _sector_name(index: int) -> String:
+	return SECTOR_NAMES[index] if index >= 0 and index < 4 else "المركز"
+
+func _sector_for_position(p: Vector3) -> int:
+	var best := 999.0
+	var result := -1
+	for i in range(4):
+		var d := Vector2(p.x - SECTOR_CENTERS[i].x, p.z - SECTOR_CENTERS[i].z).length()
+		if d < best:
+			best = d
+			result = i
+	return result if best < 11.0 else -1
+
+@rpc("any_peer", "call_remote", "unreliable")
+func _rpc_submit_move(direction: Vector2) -> void:
+	if not is_host:
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if not players.has(sender) or not players[sender].alive:
+		return
+	players[sender].input = direction.limit_length(1.0)
+
+func _request_action() -> void:
+	if multiplayer.multiplayer_peer == null:
 		return
 	if is_host:
-		_begin_meeting()
+		_server_action(local_id)
 	else:
-		rpc_id(1, "_rpc_request_emergency")
+		rpc_id(1, "_rpc_request_action")
 
-@rpc("any_peer", "reliable")
-func _rpc_request_emergency() -> void:
-	if not is_host or not round_running or meeting_active or meeting_cooldown > 0.0:
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_action() -> void:
+	if is_host:
+		_server_action(multiplayer.get_remote_sender_id())
+
+func _server_action(actor_id: int) -> void:
+	if not is_host or not players.has(actor_id) or not players[actor_id].alive or not round_running:
 		return
-	_begin_meeting()
+	var actor_pos: Vector3 = players[actor_id].position
+	var near_body := -1
+	for i in range(body_positions.size()):
+		if actor_pos.distance_to(body_positions[i]) < 3.0:
+			near_body = i
+			break
+	if near_body >= 0:
+		body_positions.remove_at(near_body)
+		body_nodes[near_body].queue_free()
+		body_nodes.remove_at(near_body)
+		_begin_meeting("تم الإبلاغ عن جثة")
+	elif actor_pos.length() < 4.6:
+		if emergency_cooldown > 0.0:
+			_broadcast_status("زر الطوارئ غير متاح حتى انتهاء التهدئة.")
+			return
+		_begin_meeting("اجتماع طارئ من المركز")
+	else:
+		_try_eliminate(actor_id)
 
-func _begin_meeting() -> void:
+func _try_eliminate(actor_id: int) -> void:
+	if not players[actor_id].impostor or round_elapsed < KILL_UNLOCK:
+		_broadcast_status("لا يمكن تنفيذ الإجراء هنا.")
+		return
+	if float(kill_cooldowns.get(actor_id, 0.0)) > 0.0:
+		_broadcast_status("قدرة الإقصاء في فترة تهدئة.")
+		return
+	var nearest_id := -1
+	var nearest_distance := KILL_RANGE
+	for id_variant in players.keys():
+		var id := int(id_variant)
+		if id == actor_id or not players[id].alive or players[id].impostor:
+			continue
+		var distance: float = players[actor_id].position.distance_to(players[id].position)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest_id = id
+	if nearest_id < 0:
+		_broadcast_status("لا يوجد لاعب قريب بما يكفي.")
+		return
+	players[nearest_id].alive = false
+	body_positions.append(players[nearest_id].position)
+	_create_body(players[nearest_id].position)
+	kill_cooldowns[actor_id] = KILL_COOLDOWN
+	_broadcast_status("تم العثور على إشارة طوارئ جديدة — يمكن الإبلاغ عنها.")
+	_broadcast_snapshot()
+
+func _create_body(position: Vector3) -> void:
+	var body := Node3D.new()
+	body.position = position
+	world_root.add_child(body)
+	_make_cylinder(body, Vector3(0, 0.18, 0), 0.42, 0.22, Color("#e05b67"))
+	_make_box(body, Vector3(0, 0.42, 0), Vector3(0.55, 0.12, 0.2), Color("#ffbd69"))
+	body_nodes.append(body)
+
+func _begin_meeting(reason: String) -> void:
+	if meeting_active or not round_running:
+		return
 	meeting_active = true
 	round_running = false
-	_set_status("اجتماع طارئ • 45 ثانية • تحدثوا صوتيًا معًا")
-	_finish_meeting_later()
+	meeting_timer = MEETING_SECONDS
+	_broadcast_status(reason + " — اجتماع 45 ثانية، تحدثوا مباشرة دون دردشة نصية.")
+	_rpc_meeting_state.rpc(true, MEETING_SECONDS)
 
-func _finish_meeting_later() -> void:
-	await get_tree().create_timer(MEETING_SECONDS).timeout
-	meeting_active = false
-	meeting_cooldown = MEETING_REOPEN_SECONDS
-	round_running = true
-	_set_status("انتهى الاجتماع • استئناف الجولة")
+@rpc("authority", "call_remote", "reliable")
+func _rpc_meeting_state(active: bool, seconds: float) -> void:
+	meeting_active = active
+	meeting_timer = seconds
 
 func _end_round(reason: String) -> void:
 	round_running = false
 	meeting_active = false
+	_broadcast_status("انتهت الجولة: " + reason)
+	_rpc_round_ended.rpc(reason)
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_round_ended(reason: String) -> void:
+	round_running = false
+	meeting_active = false
 	_set_status("انتهت الجولة: " + reason)
 
+func _broadcast_snapshot() -> void:
+	var snapshot: Array = []
+	for id_variant in players.keys():
+		var id := int(id_variant)
+		snapshot.append({"id": id, "position": players[id].position, "alive": players[id].alive})
+	_rpc_receive_snapshot.rpc(snapshot)
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_receive_snapshot(snapshot: Array) -> void:
+	for item in snapshot:
+		var id := int(item.id)
+		if id == local_id:
+			continue
+		if not avatars.has(id):
+			avatars[id] = _create_avatar(id, false)
+		var avatar: Node3D = avatars[id]
+		avatar.visible = bool(item.alive)
+		avatar.position = item.position
+
+func _sync_world() -> void:
+	for id_variant in players.keys():
+		var id := int(id_variant)
+		if id == 1:
+			if not avatars.has(id):
+				avatars[id] = _create_avatar(id, true)
+			avatars[id].position = players[id].position
+			avatars[id].visible = players[id].alive
+
+func _create_avatar(id: int, local: bool) -> Node3D:
+	var avatar := Node3D.new()
+	avatar.name = "Crew_%d" % id
+	var capsule := MeshInstance3D.new()
+	var shape := CapsuleMesh.new()
+	shape.radius = 0.48
+	shape.height = 1.55
+	capsule.mesh = shape
+	capsule.position.y = 0.8
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("#4dd0e1") if local else Color("#e4edf5")
+	mat.metallic = 0.18
+	capsule.material_override = mat
+	avatar.add_child(capsule)
+	var beacon := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.15
+	sphere.height = 0.3
+	beacon.mesh = sphere
+	beacon.position.y = 1.75
+	var beacon_mat := StandardMaterial3D.new()
+	beacon_mat.albedo_color = Color("#f8d477")
+	beacon.material_override = beacon_mat
+	avatar.add_child(beacon)
+	player_root.add_child(avatar)
+	return avatar
+
+func _broadcast_status(message: String) -> void:
+	_set_status(message)
+	_rpc_status.rpc(message)
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_status(message: String) -> void:
+	_set_status(message)
+
 func _set_status(message: String) -> void:
-	if is_instance_valid(status_label) and not message.is_empty():
+	if is_instance_valid(status_label):
 		status_label.text = message
+
+func _refresh_roster() -> void:
+	if not is_instance_valid(roster_label):
+		return
+	roster_label.text = "اللاعبون: %d/%d" % [players.size(), MAX_PLAYERS]
+
+func _update_hud() -> void:
+	if is_instance_valid(roster_label) and is_host:
+		_refresh_roster()
+	if is_instance_valid(round_clock_label):
+		if meeting_active:
+			round_clock_label.text = "الاجتماع: %d ثانية" % ceili(meeting_timer)
+		elif round_running:
+			round_clock_label.text = "الوقت المتبقي: %d ثانية" % maxi(0, int(round_duration - round_elapsed))
+		else:
+			round_clock_label.text = "الوقت: —"
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_W, KEY_UP: move_input.y = -1.0
+			KEY_S, KEY_DOWN: move_input.y = 1.0
+			KEY_A, KEY_LEFT: move_input.x = -1.0
+			KEY_D, KEY_RIGHT: move_input.x = 1.0
+	if event is InputEventKey and not event.pressed:
+		match event.keycode:
+			KEY_W, KEY_UP, KEY_S, KEY_DOWN: move_input.y = 0.0
+			KEY_A, KEY_LEFT, KEY_D, KEY_RIGHT: move_input.x = 0.0
