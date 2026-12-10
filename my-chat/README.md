@@ -1,16 +1,33 @@
 # My Chat ❤️
 
-Private two-person Android messenger. This directory is isolated from the existing SEAL X2 web app.
+A private two-person Android messenger being developed in this folder. It is isolated from the existing SEAL X2 web platform and does not replace the repository's current main branch.
 
-## Current foundation
-- Android / Kotlin / Jetpack Compose.
-- Supabase project: Seal X1, using dedicated `mc_*` tables and a private `mychat-private` Storage bucket.
-- Two single-use invitation codes are stored only as SHA-256 hashes in Supabase; never commit the raw codes.
-- First-run flow: anonymous Supabase identity, invite claim, username and avatar. Keep the session on-device; don't sign out on ordinary app close.
-- Local message cache and offline history are planned via Room.
-- Realtime delivery, media, receipts, reactions, edit/delete, and calls are being added in stages.
+## Supabase isolation
+- Uses the existing Supabase project **Seal X1**.
+- All application database objects use the `mc_*` prefix.
+- Private Storage bucket: `mychat-private`.
+- Two single-use invitation slots are provisioned in the database. The raw invitation codes are not stored in GitHub; their digests are protected by a database-private random pepper.
+- RLS is enabled on all application tables.
+- Message and attachment archive triggers preserve originals and pre-edit/pre-delete versions. Chat deletion is a soft delete; archive records are not exposed for mutation by clients.
+- Both accounts must accept the one-time retention policy before message and media access is enabled. There are no repeated archive popups in the conversation UI.
 
-## Important
-The app must not pretend that a generated APK exists until an Android build succeeds and the artifact is tested. Do not commit Supabase secret/service-role keys. Configure only the publishable key through local Gradle properties or CI secrets.
+## Android source
+- Kotlin + Jetpack Compose.
+- Supabase Auth anonymous session, PostgREST, Storage, and Realtime client modules.
+- One-time invite onboarding with username and avatar upload.
+- Local SQLite cache and pending text-message queue for offline history and reconnect retry.
+- Current chat implementation includes text send, live message insert refresh, edit, soft-delete, and media/document upload (25 MB per file cap).
 
-Message retention is disclosed once in the app's privacy/settings information, not as repeated in-chat popups. Archived originals and prior edited/deleted versions are retained in the dedicated archive tables.
+## Not implemented / not verified yet
+- Audio/video calling and push notifications.
+- Audited end-to-end encryption and encrypted media-at-rest from the client.
+- Full reactions, replies, pinning, read receipts, search, and complete theme customization.
+- Full media preview/download cache and offline media retry.
+- Device-loss recovery for anonymous sessions.
+- Final Android build, device tests, and release APK.
+
+## Setup notes
+- Enable **Anonymous Sign-Ins** in Supabase Auth settings before running the first-time registration flow.
+- The Android app uses only the project's publishable key. Never add a Supabase secret/service-role key to the app or repository.
+- The Kotlin SDK persists the Auth session on the installed app; uninstalling the app or clearing its data can remove that local session.
+- Do not distribute a debug APK as a finished release. A final APK must be built and tested after the remaining features are complete.
