@@ -241,7 +241,8 @@ private fun MyChatApp() {
 
     LaunchedEffect(stage, profile?.userId) {
         if (stage == 2) {
-            val channel = MyChatBackend.client.realtime.createChannel("my-chat-live")
+            val userId = profile?.userId ?: return@LaunchedEffect
+            val channel = MyChatBackend.client.realtime.channel("my-chat-live")
             val changes = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
                 table = "mc_messages"
             }
@@ -699,8 +700,11 @@ private fun LiveKitCallView(
             room.initVideoRenderer(remoteRenderer)
             room.initVideoRenderer(localRenderer)
             room.events.collect { event ->
-                if (event is RoomEvent.TrackSubscribed && event.track is VideoTrack) {
-                    event.track.addRenderer(remoteRenderer)
+                if (event is RoomEvent.TrackSubscribed) {
+                    val subscribedTrack = event.track
+                    if (subscribedTrack is VideoTrack) {
+                        subscribedTrack.addRenderer(remoteRenderer)
+                    }
                 }
             }
         }
