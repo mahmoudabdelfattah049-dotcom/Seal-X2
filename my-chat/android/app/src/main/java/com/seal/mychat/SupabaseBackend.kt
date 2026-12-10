@@ -84,6 +84,17 @@ data class NewAttachment(
 )
 
 @Serializable
+data class ChatAttachment(
+    val id: String,
+    @SerialName("message_id") val messageId: String,
+    @SerialName("owner_id") val ownerId: String,
+    @SerialName("object_path") val objectPath: String,
+    @SerialName("mime_type") val mimeType: String,
+    @SerialName("byte_size") val byteSize: Long,
+    @SerialName("deleted_at") val deletedAt: String? = null
+)
+
+@Serializable
 data class MessageReaction(
     @SerialName("message_id") val messageId: String,
     @SerialName("user_id") val userId: String,
@@ -170,6 +181,15 @@ object MyChatBackend {
             limit(count = 100)
         }.decodeList<ChatMessage>().reversed()
 
+    suspend fun loadAttachments(): List<ChatAttachment> =
+        client.from("mc_attachments").select {
+            order(column = "created_at", order = Order.DESCENDING)
+            limit(count = 100)
+        }.decodeList<ChatAttachment>()
+
+    suspend fun downloadAttachment(path: String): ByteArray =
+        client.storage["mychat-private"].downloadAuthenticated(path)
+
     suspend fun sendTextMessage(message: ChatMessage) {
         client.from("mc_messages").upsert(
             NewChatMessage(message.id, message.senderId, message.body.orEmpty(), message.messageType, message.replyTo)
@@ -187,7 +207,14 @@ object MyChatBackend {
     ) {
         require(bytes.isNotEmpty() && bytes.size <= 25 * 1024 * 1024) { "حجم الملف يجب ألا يتجاوز 25 ميجابايت" }
         val messageId = UUID.randomUUID().toString()
-        val safeName = displayName.substringAfterLast('/').take(100).ifBlank { "attachment" }
+        val safeName = displayName
+            .substringAfterLast('/')
+            .substringAfterLast('\\')
+            .filter { it.isLetterOrDigit() || it in " ._-()" }
+            .take(100)
+            .trim()
+            .ifBlank { "attachment" }
+        require(mimeType.length <= 160) { "نوع الملف غير صالح" }
         val path = "$senderId/media/$messageId-$safeName"
         client.storage["mychat-private"].upload(path, bytes)
         client.from("mc_messages").insert(
