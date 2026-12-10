@@ -16,12 +16,12 @@ A private two-person Android messenger being developed in this folder. It is iso
 - Supabase Auth anonymous session, PostgREST, Storage, and Realtime client modules.
 - One-time invite onboarding with username and avatar upload.
 - Local SQLite cache and pending text-message queue for offline history and reconnect retry.
-- Current chat implementation includes text send, live message insert refresh, edit, soft-delete, and media/document upload (25 MB per file cap).
+- Current chat implementation includes text send, live message insert refresh, edit, soft-delete, reply threading, emoji reaction toggle, per-user pins, read receipts, in-chat search, accent-color preferences, and media/document upload (25 MB per file cap).
 
 ## Not implemented / not verified yet
-- Audio/video calling and push notifications.
+- Audio/video calling and push notifications (require external provider credentials and deployment configuration).
 - Audited end-to-end encryption and encrypted media-at-rest from the client.
-- Full reactions, replies, pinning, read receipts, search, and complete theme customization.
+- Full theme customization (wallpaper, font and bubble controls) and complete media preview/download handling.
 - Full media preview/download cache and offline media retry.
 - Device-loss recovery for anonymous sessions.
 - Final Android build, device tests, and release APK.
