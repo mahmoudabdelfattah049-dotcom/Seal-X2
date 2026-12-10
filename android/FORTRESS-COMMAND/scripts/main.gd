@@ -87,7 +87,7 @@ func _build_interface() -> void:
 	root.add_child(mode_bar)
 	_add_button(mode_bar, "CO-OP SURVIVAL", func(): _set_mode("COOP"))
 	_add_button(mode_bar, "CONQUEST", func(): _set_mode("PVP"))
-	status_label = _make_label("CO-OP • defend the fortress", 14)
+	status_label = _make_label("SOLO / CO-OP • defend the fortress", 14)
 	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mode_bar.add_child(status_label)
 
@@ -156,12 +156,9 @@ func _process(delta: float) -> void:
 			_update_enemy_combat(0.25)
 		for i in range(enemies.size() - 1, -1, -1):
 			var enemy: Dictionary = enemies[i]
-			enemy.progress = float(enemy.get("progress", 0.0)) + delta * (0.018 + stage * 0.00022)
-			if enemy.progress >= 1.0:
-				_damage_base(int(enemy.get("damage", 8)))
-				enemies.remove_at(i)
-			else:
-				enemies[i] = enemy
+			if float(enemy.get("progress", 0.0)) < 0.82:
+				enemy.progress = minf(0.82, float(enemy.get("progress", 0.0)) + delta * (0.018 + stage * 0.00022))
+			enemies[i] = enemy
 		if enemies.is_empty():
 			wave_active = false
 			wave_cleared = true
@@ -340,7 +337,7 @@ func _damage_enemy(index: int, amount: float) -> void:
 func _set_mode(new_mode: String) -> void:
 	mode = new_mode
 	if mode == "COOP":
-		status_label.text = "CO-OP SURVIVAL • shared defense, separate wallets"
+		status_label.text = "SOLO / CO-OP SURVIVAL • offline waves"
 		message_label.text = "Defend the base. Earn gold from workers, kills and cleared waves."
 	else:
 		status_label.text = "CONQUEST • local PvP mode foundation"
@@ -506,8 +503,6 @@ func _start_wave() -> void:
 		wave_cleared = false
 	var boss := stage % 10 == 0
 	var count := 3 + stage * 2
-	if boss:
-		count = 1 + int(stage / 10)
 	for i in range(count):
 		var is_boss := boss and i == 0
 		var enemy_hp := 100.0 + stage * 18.0
