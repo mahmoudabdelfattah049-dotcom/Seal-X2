@@ -116,6 +116,10 @@ func _build_interface() -> void:
 	_add_button(economy_bar, "TOWER $180", func(): _select_build("tower"))
 	_add_button(economy_bar, "WALL $90", func(): _select_build("wall"))
 	_add_button(economy_bar, "BARRACKS $260", func(): _select_build("barracks"))
+	_add_button(economy_bar, "FORT $450", func(): _select_build("fort"))
+	_add_button(economy_bar, "CANNON $650", func(): _select_build("cannon"))
+	_add_button(economy_bar, "WALL ARROWS $120", func(): _select_build("wall_arrow"))
+	_add_button(economy_bar, "WALL LAUNCHER $300", func(): _select_build("wall_launcher"))
 
 	var stance_bar := HBoxContainer.new()
 	root.add_child(stance_bar)
