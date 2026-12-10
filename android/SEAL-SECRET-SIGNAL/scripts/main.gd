@@ -155,6 +155,18 @@ func _build_world() -> void:
 	_make_cylinder(world_root, Vector3(0, 0.15, 0), 2.6, 0.28, Color("#22b8cf"))
 	_make_cylinder(world_root, Vector3(0, 0.55, 0), 1.25, 1.0, Color("#e05252"))
 	_make_cylinder(world_root, Vector3(0, 1.1, 0), 0.28, 1.3, Color("#ffcc66"))
+	# Central meeting console and clear visual landmark.
+	_make_box(world_root, Vector3(0, 0.62, 3.0), Vector3(1.65, 1.24, 1.15), Color("#263d50"))
+	_make_box(world_root, Vector3(0, 1.34, 2.40), Vector3(1.15, 0.72, 0.10), Color("#203747"))
+	_make_box(world_root, Vector3(0, 1.34, 2.34), Vector3(0.92, 0.50, 0.035), Color("#e05252"))
+	_make_cylinder(world_root, Vector3(0, 1.98, 3.0), 0.25, 0.18, Color("#ffcc66"))
+	var hub_sign := Label3D.new()
+	hub_sign.text = "MEETING HUB"
+	hub_sign.position = Vector3(0, 2.5, -2.7)
+	hub_sign.font_size = 58
+	hub_sign.outline_size = 9
+	hub_sign.modulate = Color("#9be7f2")
+	world_root.add_child(hub_sign)
 	# Four distinct research wings with open doorways and connecting corridors.
 	for i in range(4):
 		var center: Vector3 = SECTOR_CENTERS[i]
