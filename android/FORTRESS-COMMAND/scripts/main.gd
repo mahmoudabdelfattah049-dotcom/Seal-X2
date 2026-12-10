@@ -427,12 +427,6 @@ func _on_map_cell_pressed(cell: Vector2i) -> void:
 		else:
 			message_label.text = "Choose a unit or building first."
 		return
-	if lan_match_active and not NetworkManager.is_host:
-		if not selected_unit.is_empty():
-			NetworkManager.request_action({"type":"deploy_unit", "unit":selected_unit, "cell":cell})
-		elif BUILDINGS.has(selected_build):
-			NetworkManager.request_action({"type":"build", "building":selected_build, "cell":cell})
-		return
 	if not selected_unit.is_empty():
 		_deploy_unit(cell)
 		return
@@ -506,9 +500,6 @@ func _buy_worker() -> void:
 	if lan_match_active:
 		_submit_lan_action({"type":"hire_worker"})
 		return
-	if lan_match_active and not NetworkManager.is_host:
-		NetworkManager.request_action({"type":"hire_worker"})
-		return
 	if mines <= 0:
 		message_label.text = "Your team's free mine has been destroyed."
 		return
@@ -526,9 +517,6 @@ func _buy_worker() -> void:
 func _upgrade_wall() -> void:
 	if lan_match_active:
 		_submit_lan_action({"type":"upgrade_wall"})
-		return
-	if lan_match_active and not NetworkManager.is_host:
-		NetworkManager.request_action({"type":"upgrade_wall"})
 		return
 	if wall_level >= 25:
 		message_label.text = "Fortification has reached maximum level 25."
