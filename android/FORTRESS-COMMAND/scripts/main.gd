@@ -485,7 +485,7 @@ func _set_stance(value: String) -> void:
 func _on_map_cell_pressed(cell: Vector2i) -> void:
 	if network_match_active:
 		if not selected_unit.is_empty():
-			NetworkManager.send_action({"type":"deploy", "unit":selected_unit, "cell":[cell.x, cell.y], "target_team":selected_target_team})
+			NetworkManager.send_action({"type":"deploy", "unit":selected_unit, "cell":[cell.x, cell.y], "target_team":selected_target_team, "stance":command_stance})
 		elif not selected_build.is_empty():
 			NetworkManager.send_action({"type":"build", "building":selected_build, "cell":[cell.x, cell.y]})
 		else:
@@ -927,6 +927,9 @@ func _apply_multiplayer_action(sender_id: int, action: Dictionary) -> void:
 		_apply_remote_deploy(sender_id, data, action)
 	elif action_type == "order":
 		var requested_team := int(action.get("target_team", 0))
+		var own_team := int(data.team)
+		if requested_team == own_team or not team_base_hp.has(requested_team) or bool(team_eliminated.get(requested_team, false)):
+			requested_team = _first_enemy_team_for(sender_id)
 		for i in range(friendly_units.size()):
 			var unit: Dictionary = friendly_units[i]
 			if int(unit.get("owner_id", 0)) == sender_id:
@@ -1006,7 +1009,7 @@ func _apply_remote_deploy(sender_id: int, data: Dictionary, action: Dictionary) 
 	player_economy[sender_id] = data
 	unit_serial += 1
 	var unit_data: Dictionary = UNITS[unit_key]
-	friendly_units.append({"id":unit_serial, "key":unit_key, "name":unit_data.name, "role":unit_data.role, "hp":unit_data.hp, "max_hp":unit_data.hp, "damage":unit_data.damage, "range":unit_data.range, "rate":unit_data.rate, "speed":unit_data.speed, "armor":unit_data.armor, "progress":float(cell.x) / 12.0, "lane":float(cell.y) / 8.0, "x":float(cell.x) + 0.5, "y":float(cell.y) + 0.5, "stance":command_stance, "target_team":int(action.get("target_team", selected_target_team)), "cooldown":0.2, "owner_id":sender_id, "team":team_id})
+	friendly_units.append({"id":unit_serial, "key":unit_key, "name":unit_data.name, "role":unit_data.role, "hp":unit_data.hp, "max_hp":unit_data.hp, "damage":unit_data.damage, "range":unit_data.range, "rate":unit_data.rate, "speed":unit_data.speed, "armor":unit_data.armor, "progress":float(cell.x) / 12.0, "lane":float(cell.y) / 8.0, "x":float(cell.x) + 0.5, "y":float(cell.y) + 0.5, "stance":str(action.get("stance", "defend")), "target_team":int(action.get("target_team", selected_target_team)), "cooldown":0.2, "owner_id":sender_id, "team":team_id})
 	_broadcast_match_state()
 
 func _broadcast_match_state() -> void:
@@ -1078,6 +1081,8 @@ func _set_target_team(team_id: int) -> void:
 		return
 	selected_target_team = clampi(team_id, 1, 4)
 	message_label.text = "New deployment target: Team %d." % selected_target_team
+	if network_match_active and command_stance == "attack":
+		NetworkManager.send_action({"type":"order", "stance":"attack", "target_team":selected_target_team})
 
 func _first_enemy_team_for(player_id: int) -> int:
 	var own_team := 1
