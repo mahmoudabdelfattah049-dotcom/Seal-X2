@@ -15,11 +15,14 @@ A private two-person Android messenger being developed in this folder. It is iso
 - Kotlin + Jetpack Compose.
 - Supabase Auth anonymous session, PostgREST, Storage, and Realtime client modules.
 - One-time invite onboarding with username and avatar upload.
-- Local SQLite cache and pending text-message queue for offline history and reconnect retry.
-- Current chat implementation includes text send, live message insert refresh, edit, soft-delete, reply threading, emoji reaction toggle, per-user pins, read receipts, in-chat search, accent-color preferences, and media/document upload (25 MB per file cap).
+- Local SQLite cache with message-body encryption using Android Keystore, plus pending text-message retry.
+- Current chat implementation includes text send, live message insert refresh, edit, soft-delete, reply threading, emoji reaction toggle, per-user pins, read receipts, in-chat search, accent/background colors, bubble radius and font-size controls, and media/document upload (25 MB per file cap).
+- Added LiveKit audio/video call client integration and deployed a JWT-protected token Edge Function. Actual calls remain disabled until the three LiveKit server secrets are configured in Supabase.
 
 ## Not implemented / not verified yet
-- Audio/video calling and push notifications (require external provider credentials and deployment configuration).
+- Push notifications (requires a Firebase project, Android configuration, and server credentials).
+- Audited end-to-end encryption for chat messages and media. Android Keystore encryption currently protects only the local message-body cache; it is not E2EE.
+- Wallpaper images, full profile editing, and advanced media preview/download handling.
 - Audited end-to-end encryption and encrypted media-at-rest from the client.
 - Full theme customization (wallpaper, font and bubble controls) and complete media preview/download handling.
 - Full media preview/download cache and offline media retry.
@@ -27,6 +30,8 @@ A private two-person Android messenger being developed in this folder. It is iso
 - Final Android build, device tests, and release APK.
 
 ## Setup notes
+- To enable calls, configure `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` as Supabase Edge Function secrets. Never put the API secret in Android or GitHub source. The deployed `my-chat-call-token` function checks that exactly two registered profiles and both consent records exist before minting a short-lived token.
+- Push notifications cannot be enabled until a Firebase Android app is registered for package `com.seal.mychat` and its `google-services.json` plus server-side FCM credentials are configured.
 - Enable **Anonymous Sign-Ins** in Supabase Auth settings before running the first-time registration flow.
 - The Android app uses only the project's publishable key. Never add a Supabase secret/service-role key to the app or repository.
 - The Kotlin SDK persists the Auth session on the installed app; uninstalling the app or clearing its data can remove that local session.
