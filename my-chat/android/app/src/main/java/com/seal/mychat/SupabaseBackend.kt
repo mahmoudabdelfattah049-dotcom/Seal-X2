@@ -13,6 +13,7 @@ import io.github.jan.supabase.storage.Storage
 import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.time.Instant
 
 @Serializable
 data class InviteClaim(
@@ -34,7 +35,20 @@ data class ChatMessage(
     val body: String?,
     @SerialName("message_type") val messageType: String,
     @SerialName("created_at") val createdAt: String,
+    @SerialName("deleted_at") val deletedAt: String? = null,
     @kotlinx.serialization.Transient val pending: Boolean = false
+)
+
+@Serializable
+data class EditChatMessage(
+    val body: String,
+    @SerialName("edited_at") val editedAt: String
+)
+
+@Serializable
+data class DeleteChatMessage(
+    val body: String = "تم حذف الرسالة",
+    @SerialName("deleted_at") val deletedAt: String
 )
 
 @Serializable
@@ -108,5 +122,21 @@ object MyChatBackend {
         client.from("mc_messages").insert(
             NewChatMessage(message.id, message.senderId, message.body.orEmpty(), message.messageType)
         )
+    }
+
+    suspend fun editMessage(messageId: String, body: String) {
+        client.from("mc_messages").update(
+            EditChatMessage(body, Instant.now().toString())
+        ) {
+            filter { eq("id", messageId) }
+        }
+    }
+
+    suspend fun deleteMessage(messageId: String) {
+        client.from("mc_messages").update(
+            DeleteChatMessage(deletedAt = Instant.now().toString())
+        ) {
+            filter { eq("id", messageId) }
+        }
     }
 }
