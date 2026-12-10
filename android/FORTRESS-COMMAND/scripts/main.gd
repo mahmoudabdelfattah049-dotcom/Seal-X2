@@ -103,8 +103,8 @@ func _build_interface() -> void:
 	var mode_bar := HBoxContainer.new()
 	root.add_child(mode_bar)
 	_add_button(mode_bar, "SOLO SURVIVAL", func(): _set_mode("COOP"))
-	_add_button(mode_bar, "CONQUEST • SOON", func(): _set_mode("PVP"))
-	_add_button(mode_bar, "WI-FI MULTIPLAYER", _open_multiplayer_lobby)
+	_add_button(mode_bar, "CONQUEST / WI-FI", _open_multiplayer_lobby)
+	_add_button(mode_bar, "HOW TO CONNECT", func(): message_label.text = "Host creates a room and shares the shown IP. Other phones join on the same Wi-Fi hotspot.")
 	status_label = _make_label("SOLO SURVIVAL • defend the fortress", 14)
 	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mode_bar.add_child(status_label)
@@ -422,7 +422,7 @@ func _on_map_cell_pressed(cell: Vector2i) -> void:
 	if lan_match_active:
 		if not selected_unit.is_empty():
 			_submit_lan_action({"type":"deploy_unit", "unit":selected_unit, "cell":cell})
-		elif BUILDINGS.has(selected_build):
+		elif BUILDINGS.has(selected_build) or selected_build in ["wall_arrow", "wall_launcher"]:
 			_submit_lan_action({"type":"build", "building":selected_build, "cell":cell})
 		else:
 			message_label.text = "Choose a unit or building first."
@@ -653,6 +653,9 @@ func _refresh_lan_view() -> void:
 
 
 func _restart_run() -> void:
+	if lan_match_active:
+		message_label.text = "A LAN match is active. Leave the room before restarting solo mode."
+		return
 	wave_active = false
 	wave_cleared = false
 	campaign_complete = false
