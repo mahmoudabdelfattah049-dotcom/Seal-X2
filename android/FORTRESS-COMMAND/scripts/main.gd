@@ -445,6 +445,9 @@ func _damage_enemy(index: int, amount: float) -> void:
 		enemies[index] = enemy
 
 func _set_mode(new_mode: String) -> void:
+	if network_match_active:
+		message_label.text = "Leave the current hotspot match before changing modes."
+		return
 	mode = new_mode
 	if mode == "COOP":
 		status_label.text = "SOLO SURVIVAL • offline waves"
@@ -625,6 +628,12 @@ func _deploy_unit(cell: Vector2i) -> void:
 	_update_hud()
 
 func _restart_run() -> void:
+	if network_match_active:
+		if mode != "COOP" or not NetworkManager.is_host:
+			message_label.text = "Only the host can restart a computer-survival match. PvP matches require a new room."
+			return
+		_restart_network_ai_match()
+		return
 	wave_active = false
 	wave_cleared = false
 	campaign_complete = false
@@ -643,6 +652,9 @@ func _restart_run() -> void:
 	_start_wave()
 
 func _start_wave() -> void:
+	if network_match_active and mode == "PVP":
+		message_label.text = "Conquest has no survival waves. Defeat the opposing team bases."
+		return
 	if network_match_active and not NetworkManager.is_host:
 		return
 	if campaign_complete:
@@ -1254,4 +1266,37 @@ func _on_network_peer_left(peer_id: int) -> void:
 		team_eliminated[departed_team] = true
 		team_base_hp[departed_team] = 0
 	message_label.text = "PLAYER %d DISCONNECTED • their personal mine and units were removed." % peer_id
+	_broadcast_match_state()
+
+func _restart_network_ai_match() -> void:
+	wave_active = false
+	wave_cleared = false
+	campaign_complete = false
+	stage = 1
+	base_hp = 2000
+	enemies.clear()
+	friendly_units.clear()
+	structures.clear()
+	unit_serial = 0
+	for player in match_config.get("players", []):
+		var player_id := int(player.get("id", 0))
+		var team_id := int(player.get("team", 1))
+		var economy: Dictionary = player_economy.get(player_id, {})
+		economy.cash = int(player.get("starting_gold", 0))
+		economy.workers = 0
+		economy.mine_hp = 900.0
+		economy.base_hp = 2000
+		player_economy[player_id] = economy
+		team_wall_levels[team_id] = 1
+		team_base_hp[team_id] = 2000
+		team_eliminated[team_id] = false
+		var mine_cell := Vector2i(3, 2) if team_id == 1 else Vector2i(8, 2)
+		structures.append({"kind":"mine", "cell":mine_cell, "lane":float(mine_cell.y) / 8.0, "hp":900.0, "max_hp":900.0, "complete":true, "build_remaining":0.0, "owner_id":player_id, "team":team_id})
+	if player_economy.has(local_player_id):
+		var local_data: Dictionary = player_economy[local_player_id]
+		cash = float(local_data.cash)
+		workers = 0
+		mines = 1
+		wall_level = 1
+	_start_wave()
 	_broadcast_match_state()
