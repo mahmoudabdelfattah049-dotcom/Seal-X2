@@ -34,7 +34,7 @@ A 2D, landscape-first Android real-time strategy game prototype built with Godot
 - Every human player receives an individual wallet and a free mine. Each personal mine supports up to **12 workers**; a two-player team can therefore operate 24 workers in total. Mine income and player wallets are tracked separately.
 - Wall levels are shared by teammates. Team bases have shared health; players can target a specific opposing team. Units can engage enemy units, damage enemy structures and bases, and team towers can defend against approaching units.
 - Disconnect handling removes a departed player's personal mine, buildings, and units; if no teammate remains, that team is eliminated.
-- The **Vs Computer** lobby option currently starts the existing escalating survival-wave mode. It is not yet a full economic/conquest AI commander.
+- The **Vs Computer** lobby option adds a scripted CPU commander with its own wallet, free mine, worker economy, wall construction/upgrades, defensive towers, and attacking unit deployments. It targets the human team and participates in the same host-authoritative combat simulation. Its strategy is a first playable baseline and still needs difficulty tuning and broader playtesting; it is not an adaptive high-level AI.
 
 ## Economy tuning (initial balance)
 - Starting wallet: 900 gold.
