@@ -42,6 +42,16 @@ private val Panel = Color(0xFF1B1E2B)
 private val Pink = Color(0xFFFF6B91)
 private val Muted = Color(0xFF9CA3B8)
 
+private val RetentionPolicyText = """
+DATA AND PRIVACY NOTICE
+
+This is a two-person messaging service. Messages and uploaded files are transmitted to and stored by the service provider on its Supabase backend. Original message content and earlier versions may remain in protected server records after a message is edited or removed from the chat screen. Uploaded media may also remain in protected storage.
+
+Both participants must agree before chat access is enabled. The service is not currently protected by audited end-to-end encryption; do not send information that requires that level of confidentiality.
+
+Access is restricted by account authentication and database policies. No security measure can guarantee absolute protection. You may decline this policy and refrain from using the chat. Contact the app operator to ask about account access or privacy concerns.
+""".trimIndent()
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -241,12 +251,12 @@ private fun MyChatApp() {
                     3 -> {
                         Text("إعداد الخصوصية", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "تُحفظ الرسائل والوسائط في سجل الأرشيف، وتظل النسخ الأصلية وسجل التعديل والحذف محفوظة حتى لو أُزيلت الرسالة من واجهة المحادثة. الوصول من داخل التطبيق مخصص للحسابين.",
+                            RetentionPolicyText,
                             color = Muted, textAlign = TextAlign.Start
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = consentChecked, onCheckedChange = { consentChecked = it })
-                            Text("أوافق على سياسة حفظ الرسائل والوسائط في الأرشيف.")
+                            Text("I have read and agree to this data and privacy notice.")
                         }
                         Button(
                             enabled = consentChecked && !busy && profile != null,
