@@ -645,3 +645,256 @@ func _panel_style(color: Color) -> StyleBoxFlat:
 	style.content_margin_top = 6
 	style.content_margin_bottom = 6
 	return style
+
+func _build_lobby_overlay() -> void:
+	lobby_layer = CanvasLayer.new()
+	add_child(lobby_layer)
+	var shade := ColorRect.new()
+	shade.color = Color(0.0, 0.0, 0.0, 0.78)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	lobby_layer.add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.add_child(center)
+	lobby_panel = LobbyPanelScript.new()
+	lobby_panel.host_requested.connect(_on_host_requested)
+	lobby_panel.join_requested.connect(_on_join_requested)
+	lobby_panel.start_requested.connect(_on_start_match_requested)
+	lobby_panel.profile_changed.connect(_on_profile_changed)
+	lobby_panel.settings_changed.connect(_on_lobby_settings_changed)
+	lobby_panel.close_requested.connect(_close_lobby)
+	center.add_child(lobby_panel)
+	lobby_layer.visible = false
+
+func _open_lobby() -> void:
+	lobby_layer.visible = true
+	lobby_panel.set_status("Create a room or enter the host phone's IPv4 address.")
+	lobby_panel.set_host_controls(false)
+	if NetworkManager.is_host:
+		lobby_panel.set_host_controls(true)
+		lobby_panel.set_host_addresses(NetworkManager.get_local_addresses())
+		lobby_panel.set_lobby(NetworkManager.get_lobby_snapshot())
+
+func _close_lobby() -> void:
+	lobby_layer.visible = false
+
+func _on_host_requested(player_name: String) -> void:
+	var result: Error = NetworkManager.host_game(NetworkManager.DEFAULT_PORT, NetworkManager.MAX_PLAYERS, player_name)
+	if result == OK:
+		NetworkManager.configure_lobby("PVP", 900)
+		lobby_panel.set_host_controls(true)
+		lobby_panel.set_host_addresses(NetworkManager.get_local_addresses())
+		lobby_panel.set_lobby(NetworkManager.get_lobby_snapshot())
+
+func _on_join_requested(host_ip: String, player_name: String) -> void:
+	var result: Error = NetworkManager.join_game(host_ip, NetworkManager.DEFAULT_PORT, player_name)
+	if result == OK:
+		lobby_panel.set_host_controls(false)
+		lobby_panel.set_status("Connecting to host. Both phones must remain on the same hotspot.")
+
+func _on_profile_changed(player_name: String, team_id: int) -> void:
+	NetworkManager.set_local_profile(player_name, team_id)
+
+func _on_lobby_settings_changed(match_type: String, team_gold: int) -> void:
+	if NetworkManager.is_host:
+		NetworkManager.configure_lobby(match_type, team_gold)
+
+func _on_start_match_requested() -> void:
+	NetworkManager.start_match()
+
+func _on_network_status(message: String) -> void:
+	if is_instance_valid(lobby_panel):
+		lobby_panel.set_status(message)
+		if NetworkManager.is_host:
+			lobby_panel.set_host_addresses(NetworkManager.get_local_addresses())
+
+func _on_lobby_updated(snapshot: Dictionary) -> void:
+	if is_instance_valid(lobby_panel):
+		lobby_panel.set_lobby(snapshot)
+		lobby_panel.set_host_controls(NetworkManager.is_host)
+
+func _on_network_match_started(config: Dictionary) -> void:
+	network_match_active = true
+	match_config = config.duplicate(true)
+	local_player_id = 1 if NetworkManager.is_host else multiplayer.get_unique_id()
+	mode = "PVP"
+	wave_active = false
+	wave_cleared = false
+	campaign_complete = false
+	stage = 1
+	base_hp = 2000
+	workers = 0
+	mines = 0
+	wall_level = 1
+	structures.clear()
+	enemies.clear()
+	friendly_units.clear()
+	player_economy.clear()
+	team_wall_levels.clear()
+	var mine_cells := [Vector2i(2, 1), Vector2i(2, 3), Vector2i(3, 1), Vector2i(3, 3), Vector2i(9, 1), Vector2i(9, 3), Vector2i(8, 1), Vector2i(8, 3)]
+	var mine_index := 0
+	for player in config.get("players", []):
+		var player_id := int(player.get("id", 0))
+		var team_id := int(player.get("team", 1))
+		player_economy[player_id] = {"team":team_id, "cash":int(player.get("starting_gold", 0)), "workers":0, "mine_hp":900.0, "mine_max_hp":900.0, "base_hp":2000, "wall_level":1}
+		if not team_wall_levels.has(team_id):
+			team_wall_levels[team_id] = 1
+		var mine_cell: Vector2i = mine_cells[mine_index % mine_cells.size()]
+		if team_id == 2:
+			mine_cell = Vector2i(11 - mine_cell.x, mine_cell.y)
+		elif team_id == 3:
+			mine_cell = Vector2i(mine_cell.y + 2, 1)
+		elif team_id == 4:
+			mine_cell = Vector2i(mine_cell.y + 2, 6)
+		structures.append({"kind":"mine", "cell":mine_cell, "lane":float(mine_cell.y) / 8.0, "hp":900.0, "max_hp":900.0, "complete":true, "build_remaining":0.0, "owner_id":player_id, "team":team_id})
+		mine_index += 1
+	if player_economy.has(local_player_id):
+		var local_data: Dictionary = player_economy[local_player_id]
+		cash = float(local_data.cash)
+		workers = int(local_data.workers)
+		wall_level = int(team_wall_levels.get(int(local_data.team), 1))
+		mines = 1
+	message_label.text = "LOCAL MATCH READY • Team funds split fairly by player count. Choose your side."
+	lobby_layer.visible = false
+	map_view.set_mode("PVP")
+	_refresh_map()
+	_update_hud()
+	if NetworkManager.is_host:
+		_broadcast_match_state()
+
+func _on_network_packet(sender_id: int, packet: Dictionary) -> void:
+	if not network_match_active or not NetworkManager.is_host:
+		return
+	if packet.get("type", "") == "action":
+		_apply_multiplayer_action(sender_id, packet.get("action", {}))
+
+func _apply_multiplayer_action(sender_id: int, action: Dictionary) -> void:
+	if not player_economy.has(sender_id):
+		return
+	var data: Dictionary = player_economy[sender_id]
+	var action_type := str(action.get("type", ""))
+	if action_type == "hire_worker":
+		if float(data.get("mine_hp", 0.0)) <= 0.0:
+			return
+		if int(data.workers) >= MAX_WORKERS_PER_PLAYER or float(data.cash) < WORKER_COST:
+			return
+		data.cash = float(data.cash) - WORKER_COST
+		data.workers = int(data.workers) + 1
+		player_economy[sender_id] = data
+		_broadcast_match_state()
+	elif action_type == "upgrade_wall":
+		var team_id := int(data.team)
+		var level := int(team_wall_levels.get(team_id, 1))
+		if level >= 25:
+			return
+		var cost := int(round(180.0 * pow(float(level), 1.22)))
+		if float(data.cash) < cost:
+			return
+		data.cash = float(data.cash) - cost
+		team_wall_levels[team_id] = level + 1
+		player_economy[sender_id] = data
+		for i in range(structures.size()):
+			var building: Dictionary = structures[i]
+			if int(building.get("team", 0)) == team_id and building.kind == "wall":
+				var old_max := maxf(1.0, float(building.get("max_hp", 900.0)))
+				var ratio := clampf(float(building.hp) / old_max, 0.0, 1.0)
+				var new_max := 900.0 * (1.0 + 0.28 * float(level))
+				building.max_hp = new_max
+				building.hp = new_max * ratio
+				building.level = level + 1
+				structures[i] = building
+		_broadcast_match_state()
+	elif action_type == "build":
+		_apply_remote_build(sender_id, data, action)
+	elif action_type == "deploy":
+		_apply_remote_deploy(sender_id, data, action)
+
+func _apply_remote_build(sender_id: int, data: Dictionary, action: Dictionary) -> void:
+	var kind := str(action.get("building", ""))
+	if not BUILDINGS.has(kind):
+		return
+	var cell_data: Array = action.get("cell", [])
+	if cell_data.size() != 2:
+		return
+	var cell := Vector2i(int(cell_data[0]), int(cell_data[1]))
+	var team_id := int(data.team)
+	var inside_zone := false
+	if team_id == 1:
+		inside_zone = cell.x >= 2 and cell.x <= 5
+	elif team_id == 2:
+		inside_zone = cell.x >= 6 and cell.x <= 9
+	elif team_id == 3:
+		inside_zone = cell.y >= 1 and cell.y <= 3
+	else:
+		inside_zone = cell.y >= 4 and cell.y <= 6
+	if not inside_zone or cell.x < 1 or cell.x > 10 or cell.y < 1 or cell.y > 6:
+		return
+	for building in structures:
+		if building.cell == cell:
+			return
+	var active_builds := 0
+	for building in structures:
+		if int(building.get("owner_id", 0)) == sender_id and not building.get("complete", true):
+			active_builds += 1
+	if kind != "wall" and active_builds >= MAX_CONCURRENT_BUILDS:
+		return
+	var building_data: Dictionary = BUILDINGS[kind]
+	if float(data.cash) < int(building_data.cost):
+		return
+	data.cash = float(data.cash) - int(building_data.cost)
+	player_economy[sender_id] = data
+	var build_time := float(building_data.get("build_time", 0.0))
+	var hp_multiplier := 1.0 + 0.28 * float(int(team_wall_levels.get(team_id, 1)) - 1) if kind == "wall" else 1.0
+	var hp := float(building_data.hp) * hp_multiplier
+	structures.append({"kind":kind, "cell":cell, "lane":float(cell.y) / 8.0, "hp":hp, "max_hp":hp, "level":int(team_wall_levels.get(team_id, 1)), "build_remaining":build_time, "complete":build_time <= 0.0, "owner_id":sender_id, "team":team_id})
+	_broadcast_match_state()
+
+func _apply_remote_deploy(sender_id: int, data: Dictionary, action: Dictionary) -> void:
+	var unit_key := str(action.get("unit", ""))
+	if not UNITS.has(unit_key):
+		return
+	var cell_data: Array = action.get("cell", [])
+	if cell_data.size() != 2:
+		return
+	var cell := Vector2i(int(cell_data[0]), int(cell_data[1]))
+	var team_id := int(data.team)
+	var inside_zone := false
+	if team_id == 1:
+		inside_zone = cell.x >= 1 and cell.x <= 5
+	elif team_id == 2:
+		inside_zone = cell.x >= 6 and cell.x <= 10
+	elif team_id == 3:
+		inside_zone = cell.y >= 0 and cell.y <= 3
+	else:
+		inside_zone = cell.y >= 4 and cell.y <= 7
+	if not inside_zone or float(data.cash) < int(UNITS[unit_key].cost):
+		return
+	data.cash = float(data.cash) - int(UNITS[unit_key].cost)
+	player_economy[sender_id] = data
+	unit_serial += 1
+	var unit_data: Dictionary = UNITS[unit_key]
+	friendly_units.append({"id":unit_serial, "key":unit_key, "name":unit_data.name, "role":unit_data.role, "hp":unit_data.hp, "max_hp":unit_data.hp, "damage":unit_data.damage, "range":unit_data.range, "rate":unit_data.rate, "speed":unit_data.speed, "armor":unit_data.armor, "progress":float(cell.x) / 12.0, "lane":float(cell.y) / 8.0, "stance":command_stance, "cooldown":0.2, "owner_id":sender_id, "team":team_id})
+	_broadcast_match_state()
+
+func _broadcast_match_state() -> void:
+	if not NetworkManager.is_host:
+		return
+	var state := {"players":player_economy, "team_wall_levels":team_wall_levels, "structures":structures, "units":friendly_units, "stage":stage}
+	NetworkManager.broadcast_state(state)
+
+func _on_network_state(state: Dictionary) -> void:
+	if NetworkManager.is_host or not network_match_active:
+		return
+	player_economy = state.get("players", {})
+	team_wall_levels = state.get("team_wall_levels", {})
+	structures = state.get("structures", [])
+	friendly_units = state.get("units", [])
+	stage = int(state.get("stage", 1))
+	if player_economy.has(local_player_id):
+		var data: Dictionary = player_economy[local_player_id]
+		cash = float(data.get("cash", cash))
+		workers = int(data.get("workers", workers))
+		mines = 1 if float(data.get("mine_hp", 0.0)) > 0.0 else 0
+		wall_level = int(team_wall_levels.get(int(data.get("team", 1)), 1))
+	_refresh_map()
+	_update_hud()
