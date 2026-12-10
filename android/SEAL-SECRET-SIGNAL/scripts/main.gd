@@ -79,6 +79,8 @@ func _process(delta: float) -> void:
 		if move_send_accumulator >= 0.075:
 			move_send_accumulator = 0.0
 			rpc_id(1, "_rpc_submit_move", move_input)
+	if not is_host and meeting_active:
+		meeting_timer = maxf(0.0, meeting_timer - delta)
 	_update_hud()
 
 func _server_tick(delta: float) -> void:
@@ -128,7 +130,9 @@ func _server_tick(delta: float) -> void:
 			unsafe_timers[id] = float(unsafe_timers.get(id, 0.0)) + delta
 			if unsafe_timers[id] >= GRACE_SECONDS:
 				state.alive = false
+				state.input = Vector2.ZERO
 				_broadcast_status("تم إقصاء لاعب لعدم مغادرة قطاع الخطر")
+				_evaluate_win_condition()
 		else:
 			unsafe_timers[id] = 0.0
 		players[id] = state
