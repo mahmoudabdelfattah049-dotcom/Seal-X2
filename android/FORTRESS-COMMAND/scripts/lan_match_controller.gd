@@ -263,12 +263,21 @@ func _simulate_units(delta: float) -> void:
 			unit.progress = minf(0.96, float(unit.progress) + float(unit.speed) * delta)
 		if float(unit.progress) >= 0.94 and float(unit.cooldown) <= 0.0:
 			var enemy_team := 2 if team_id == 1 else 1
-			team_base_hp[str(enemy_team)] = maxf(0.0, float(team_base_hp.get(str(enemy_team), 2000.0)) - float(unit.damage))
+			team_base_hp[str(enemy_team)] = maxf(0.0, float(team_base_hp.get(str(enemy_team), 2000.0)) - _base_damage_after_walls(enemy_team, float(unit.damage)))
 			unit.cooldown = float(unit.rate)
 		units[i] = unit
 	for i in range(units.size() - 1, -1, -1):
 		if float(units[i].hp) <= 0.0:
 			units.remove_at(i)
+
+func _base_damage_after_walls(team_id: int, raw_damage: float) -> float:
+	var wall_count := 0
+	for building in structures:
+		if building.kind == "wall" and int(building.team_id) == team_id:
+			wall_count += 1
+	var level := int(team_wall_level.get(str(team_id), 1))
+	var reduction := minf(0.85, float(wall_count) * 0.08 + float(level - 1) * 0.01) if wall_count > 0 else 0.0
+	return raw_damage * (1.0 - reduction)
 
 func _nearest_enemy_structure(team_id: int, world_x: float, lane: float) -> int:
 	var best_index := -1
