@@ -62,8 +62,8 @@ object MyChatBackend {
             val currentUser = client.gotrue.retrieveUserForCurrentSession()
             return currentUser.id
         }
-        client.auth.signInAnonymously()
-        return client.auth.retrieveUserForCurrentSession().id
+        client.gotrue.signInAnonymously()
+        return client.gotrue.retrieveUserForCurrentSession().id
     }
 
     suspend fun uploadAvatar(userId: String, bytes: ByteArray): String {
