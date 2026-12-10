@@ -190,7 +190,6 @@ func _selected_mode() -> String:
 		0: return "VS_AI"
 		1: return "DUEL"
 		2: return "TEAMS"
-		3: return "FFA"
 	return "DUEL"
 
 func _publish_lobby() -> void:
@@ -239,6 +238,8 @@ func _on_start_match() -> void:
 	if match_mode == "VS_AI":
 		if roster.is_empty():
 			return
+		for i in range(roster.size()):
+			roster[i].team = 1
 		roster.append({"id": -1, "name": "Computer", "team": 2, "ready": true, "is_ai": true})
 	elif roster.size() < 2:
 		status_label.text = "At least two human players are required for this match type."
@@ -250,8 +251,15 @@ func _on_start_match() -> void:
 		roster[0].team = 1
 		roster[1].team = 2
 	elif match_mode == "TEAMS":
-		for player in roster:
-			player.team = 1 if int(player.team) <= 1 else 2
+		var has_team_one := false
+		var has_team_two := false
+		for i in range(roster.size()):
+			roster[i].team = 1 if int(roster[i].team) <= 1 else 2
+			has_team_one = has_team_one or int(roster[i].team) == 1
+			has_team_two = has_team_two or int(roster[i].team) == 2
+		if not has_team_one or not has_team_two:
+			status_label.text = "Team Battle needs at least one player on each team."
+			return
 	var team_sizes: Dictionary = {}
 	for player in roster:
 		var team_id := int(player.team)
