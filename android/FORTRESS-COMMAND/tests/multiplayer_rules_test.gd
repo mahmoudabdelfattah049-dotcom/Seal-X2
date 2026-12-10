@@ -1,6 +1,6 @@
 extends SceneTree
 
-const Lobby = preload("res://scripts/multiplayer_lobby.gd")
+const MatchRules = preload("res://scripts/match_rules.gd")
 const MatchController = preload("res://scripts/lan_match_controller.gd")
 
 func _initialize() -> void:
@@ -9,7 +9,7 @@ func _initialize() -> void:
 		{"id":2, "name":"Player 2", "team":1},
 		{"id":3, "name":"Player 3", "team":2}
 	]
-	var split: Array = Lobby.split_team_budget(roster, 2400)
+	var split: Array = MatchRules.split_team_budget(roster, 2400)
 	if int(split[0].starting_gold) != 1200 or int(split[1].starting_gold) != 1200 or int(split[2].starting_gold) != 2400:
 		_fail("Starting team budget was not split evenly.")
 		return
