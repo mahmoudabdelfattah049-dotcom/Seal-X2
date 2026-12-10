@@ -243,7 +243,7 @@ func _deliver_packet(packet: Dictionary) -> void:
 func _on_peer_connected(id: int) -> void:
 	if not is_host:
 		return
-	if players.size() >= MAX_PLAYERS:
+	if match_running or players.size() >= MAX_PLAYERS:
 		if multiplayer.multiplayer_peer != null:
 			multiplayer.multiplayer_peer.disconnect_peer(id)
 		return
