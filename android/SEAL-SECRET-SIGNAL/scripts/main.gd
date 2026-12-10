@@ -507,9 +507,10 @@ func _start_round() -> void:
 	for id_variant in players.keys():
 		var id := int(id_variant)
 		var partners: Array[int] = []
-		for other in ids:
-			if other != id and players[other].impostor:
-				partners.append(int(other))
+		if players[id].impostor:
+			for other in ids:
+				if other != id and players[other].impostor:
+					partners.append(int(other))
 		if id == 1:
 			local_is_impostor = players[id].impostor
 			local_role_known = true
