@@ -1,6 +1,7 @@
 extends Control
 
 const MapViewScript = preload("res://scripts/map_view.gd")
+const LobbyPanelScript = preload("res://scripts/lobby_panel.gd")
 const STARTING_CASH := 900
 const MAX_CONCURRENT_BUILDS := 2
 const MAX_WORKERS_PER_PLAYER := 12
@@ -54,9 +55,23 @@ var stage_label: Label
 var base_label: Label
 var message_label: Label
 var unit_buttons: Dictionary = {}
+var lobby_layer: CanvasLayer
+var lobby_panel
+var network_match_active := false
+var match_config: Dictionary = {}
+var local_player_id := 1
+var player_economy: Dictionary = {}
+var team_wall_levels: Dictionary = {}
+var match_state_clock := 0.0
 
 func _ready() -> void:
+	NetworkManager.connection_status_changed.connect(_on_network_status)
+	NetworkManager.lobby_updated.connect(_on_lobby_updated)
+	NetworkManager.match_started.connect(_on_network_match_started)
+	NetworkManager.packet_received.connect(_on_network_packet)
+	NetworkManager.state_received.connect(_on_network_state)
 	_build_interface()
+	_build_lobby_overlay()
 	_add_starting_mine()
 	_start_wave()
 	_update_hud()
@@ -92,6 +107,7 @@ func _build_interface() -> void:
 	var mode_bar := HBoxContainer.new()
 	root.add_child(mode_bar)
 	_add_button(mode_bar, "SOLO SURVIVAL", func(): _set_mode("COOP"))
+	_add_button(mode_bar, "LOCAL HOTSPOT", _open_lobby)
 	_add_button(mode_bar, "CONQUEST • SOON", func(): _set_mode("PVP"))
 	status_label = _make_label("SOLO SURVIVAL • defend the fortress", 14)
 	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -156,6 +172,11 @@ func _build_interface() -> void:
 
 func _process(delta: float) -> void:
 	_tick_construction(delta)
+	if network_match_active and NetworkManager.is_host:
+		match_state_clock += delta
+		if match_state_clock >= 0.5:
+			match_state_clock = 0.0
+			_broadcast_match_state()
 	income_clock += delta
 	if income_clock >= 1.0:
 		income_clock -= 1.0
@@ -395,6 +416,14 @@ func _set_stance(value: String) -> void:
 	map_view.set_battle_state(structures, enemies, friendly_units, stage)
 
 func _on_map_cell_pressed(cell: Vector2i) -> void:
+	if network_match_active:
+		if not selected_unit.is_empty():
+			NetworkManager.send_action({"type":"deploy", "unit":selected_unit, "cell":[cell.x, cell.y]})
+		elif not selected_build.is_empty():
+			NetworkManager.send_action({"type":"build", "building":selected_build, "cell":[cell.x, cell.y]})
+		else:
+			message_label.text = "Choose a unit or building first."
+		return
 	if not selected_unit.is_empty():
 		_deploy_unit(cell)
 		return
@@ -465,6 +494,9 @@ func _install_wall_weapon(cell: Vector2i, weapon_type: String) -> void:
 	_update_hud()
 
 func _buy_worker() -> void:
+	if network_match_active:
+		NetworkManager.send_action({"type":"hire_worker"})
+		return
 	if mines <= 0:
 		message_label.text = "Your team's free mine has been destroyed."
 		return
@@ -480,6 +512,9 @@ func _buy_worker() -> void:
 	_update_hud()
 
 func _upgrade_wall() -> void:
+	if network_match_active:
+		NetworkManager.send_action({"type":"upgrade_wall"})
+		return
 	if wall_level >= 25:
 		message_label.text = "Fortification has reached maximum level 25."
 		return
