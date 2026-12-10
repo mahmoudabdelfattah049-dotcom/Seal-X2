@@ -1,6 +1,9 @@
 package com.seal.mychat
 
 import android.os.Bundle
+import android.os.Build
+import android.content.pm.PackageManager
+import androidx.core.app.NotificationManagerCompat
 import android.Manifest
 import io.livekit.android.LiveKit
 import io.livekit.android.events.RoomEvent
@@ -65,6 +68,12 @@ Access is restricted by account authentication and database policies. No securit
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        createMessageNotificationChannel(this)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 701)
+        }
         setContent { MyChatApp() }
     }
 }
@@ -241,6 +250,10 @@ private fun MyChatApp() {
                 channel.join(blockUntilJoined = true)
                 changes.collect {
                     runCatching { MyChatBackend.loadMessages() }.onSuccess { remote ->
+                        val knownIds = messages.map { it.id }.toSet()
+                        remote.asSequence()
+                            .filter { it.senderId != userId && it.deletedAt == null && it.id !in knownIds }
+                            .forEach { showIncomingMessageNotification(context, it) }
                         localStore.saveAll(remote)
                         messages = localStore.all()
                     }
