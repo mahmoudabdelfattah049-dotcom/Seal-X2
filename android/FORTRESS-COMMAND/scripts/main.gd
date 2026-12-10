@@ -1015,6 +1015,8 @@ func _apply_remote_deploy(sender_id: int, data: Dictionary, action: Dictionary) 
 func _broadcast_match_state() -> void:
 	if not NetworkManager.is_host:
 		return
+	_refresh_map()
+	_update_hud()
 	var state := {"players":player_economy, "team_wall_levels":team_wall_levels, "team_base_hp":team_base_hp, "team_eliminated":team_eliminated, "structures":structures, "units":friendly_units, "enemies":enemies, "stage":stage, "match_over":match_over}
 	NetworkManager.broadcast_state(state)
 
@@ -1078,6 +1080,11 @@ func _set_target_team(team_id: int) -> void:
 		own_team = int(player_economy[local_player_id].get("team", 1))
 	if team_id == own_team:
 		message_label.text = "Choose an opposing team as the target."
+		return
+	if network_match_active and (not team_base_hp.has(team_id) or bool(team_eliminated.get(team_id, false))):
+		message_label.text = "Team %d has no active opponent." % team_id
+		if is_instance_valid(target_team_picker) and selected_target_team > 0:
+			target_team_picker.select(selected_target_team - 1)
 		return
 	selected_target_team = clampi(team_id, 1, 4)
 	message_label.text = "New deployment target: Team %d." % selected_target_team
@@ -1263,6 +1270,8 @@ func _pvp_tower_attack(delta: float) -> void:
 			structures[building_index] = building
 			continue
 		var own_team := int(building.get("team", 0))
+		if bool(team_eliminated.get(own_team, false)):
+			continue
 		var building_position := Vector2(float(building.cell.x) + 0.5, float(building.cell.y) + 0.5)
 		var target_index := -1
 		var nearest := weapon_range * 12.0
