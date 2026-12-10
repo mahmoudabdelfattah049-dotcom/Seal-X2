@@ -30,45 +30,54 @@ func _draw() -> void:
 			var shade := Color("#25443a") if (x + y) % 2 == 0 else Color("#203c34")
 			draw_rect(rect, shade)
 			draw_rect(rect, Color("#426052"), false, 1.0)
-		_draw_decoration(rect, x, y)
-	_draw_base(Vector2(cell_w * 1.0, cell_h * 3.0), cell_w, cell_h, Color("#4c9be8"), "ALLY")
+			if (x * 7 + y * 11) % 9 == 0 and x > 1 and x < 10:
+				draw_circle(rect.position + rect.size * 0.5, min(cell_w, cell_h) * 0.07, Color("#55785a"))
+	_draw_base(Vector2(cell_w * 0.55, cell_h * 3.0), cell_w, cell_h, Color("#4c9be8"), "ALLY BASE")
 	if mode == "PVP":
-		_draw_base(Vector2(cell_w * 10.0, cell_h * 3.0), cell_w, cell_h, Color("#e36b58"), "RIVAL")
+		_draw_base(Vector2(cell_w * 10.2, cell_h * 3.0), cell_w, cell_h, Color("#e36b58"), "RIVAL")
 	else:
 		_draw_mine(Vector2(cell_w * 5.5, cell_h * 1.2), cell_w, cell_h)
 	for item in structures:
 		var c: Vector2i = item.cell
 		var center := Vector2((c.x + 0.5) * cell_w, (c.y + 0.5) * cell_h)
 		var kind: String = item.kind
-		var color := Color("#e9b84e") if kind == "tower" else Color("#b7a16d") if kind == "mine" else Color("#8295b2")
-		draw_rect(Rect2(center - Vector2(cell_w * 0.28, cell_h * 0.28), Vector2(cell_w * 0.56, cell_h * 0.56)), color)
-		draw_rect(Rect2(center - Vector2(cell_w * 0.28, cell_h * 0.28), Vector2(cell_w * 0.56, cell_h * 0.56)), Color("#f4f0dc"), false, 2.0)
+		var color := Color("#e9b84e") if kind == "tower" else Color("#b7a16d") if kind == "mine" else Color("#8295b2") if kind == "barracks" else Color("#a8b4bd")
+		var rect := Rect2(center - Vector2(cell_w * 0.30, cell_h * 0.30), Vector2(cell_w * 0.60, cell_h * 0.60))
+		draw_rect(rect, color)
+		draw_rect(rect, Color("#f4f0dc"), false, 2.0)
+		var letter := "T" if kind == "tower" else "M" if kind == "mine" else "B" if kind == "barracks" else "W"
+		draw_string(ThemeDB.fallback_font, center + Vector2(-5, 5), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#182126"))
 	for i in range(friendly_units.size()):
-		var pos := Vector2(cell_w * (2.0 + float(i % 4) * 0.55), cell_h * (4.0 + float(i % 2) * 0.4))
-		draw_circle(pos, min(cell_w, cell_h) * 0.16, Color("#a8d8ff"))
+		var unit: Dictionary = friendly_units[i]
+		var pos := Vector2((float(unit.get("progress", 0.05)) * 10.0 + 1.0) * cell_w, float(unit.get("lane", 0.5)) * ROWS * cell_h)
+		var role: String = unit.get("role", "Melee")
+		var color := Color("#8ed0ff") if role == "Ranged" else Color("#f3cf75") if role.contains("Vehicle") else Color("#a8e0b0") if role == "Defender" else Color("#d5c2ff")
+		var radius := min(cell_w, cell_h) * (0.23 if role.contains("Heavy") else 0.16)
+		draw_circle(pos, radius, color)
+		draw_circle(pos, radius, Color("#f5f8fa"), false, 1.5)
+		var hp_ratio := clampf(float(unit.get("hp", 1)) / maxf(1.0, float(unit.get("max_hp", 1))), 0.0, 1.0)
+		draw_rect(Rect2(pos + Vector2(-radius, -radius - 5), Vector2(radius * 2.0 * hp_ratio, 3)), Color("#75d58a"))
 	for i in range(enemies.size()):
 		var enemy: Dictionary = enemies[i]
-		var p := clamp(float(enemy.get("progress", 0.0)), 0.0, 1.0)
-		var pos := Vector2(cell_w * (10.2 - p * 7.8), cell_h * (3.0 + sin(p * 8.0 + i) * 1.2))
-		var radius := min(cell_w, cell_h) * (0.27 if enemy.get("boss", false) else 0.16)
+		var p := clampf(float(enemy.get("progress", 0.0)), 0.0, 1.0)
+		var pos := Vector2(cell_w * (10.7 - p * 8.8), cell_h * (3.0 + sin(p * 8.0 + i) * 1.2))
+		var radius := min(cell_w, cell_h) * (0.29 if enemy.get("boss", false) else 0.16)
 		draw_circle(pos, radius, Color("#e95c53") if not enemy.get("boss", false) else Color("#a944d6"))
 		draw_circle(pos, radius, Color("#ffd7ce"), false, 2.0)
-	draw_string(ThemeDB.fallback_font, Vector2(12, 22), "TACTICAL MAP  •  STAGE %d" % stage, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#eaf2e9"))
-
-func _draw_decoration(rect: Rect2, x: int, y: int) -> void:
-	if (x * 7 + y * 11) % 9 == 0 and x > 1 and x < 10:
-		draw_circle(rect.position + rect.size * 0.5, min(rect.size.x, rect.size.y) * 0.07, Color("#55785a"))
+		var hp_ratio := clampf(float(enemy.get("hp", 1)) / (1000.0 + stage * 125.0 if enemy.get("boss", false) else 100.0 + stage * 18.0), 0.0, 1.0)
+		draw_rect(Rect2(pos + Vector2(-radius, -radius - 5), Vector2(radius * 2.0 * hp_ratio, 3)), Color("#ef8c80"))
+	draw_string(ThemeDB.fallback_font, Vector2(12, 22), "TACTICAL MAP • STAGE %d" % stage, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#eaf2e9"))
 
 func _draw_base(pos: Vector2, cw: float, ch: float, color: Color, caption: String) -> void:
-	var rect := Rect2(pos, Vector2(cw * 1.15, ch * 1.7))
+	var rect := Rect2(pos, Vector2(cw * 1.25, ch * 1.7))
 	draw_rect(rect, color)
 	draw_rect(rect, Color("#e8f1f6"), false, 3.0)
-	draw_string(ThemeDB.fallback_font, pos + Vector2(0, ch * 1.05), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
+	draw_string(ThemeDB.fallback_font, pos + Vector2(-3, ch * 1.05), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
 
 func _draw_mine(pos: Vector2, cw: float, ch: float) -> void:
 	draw_circle(pos, min(cw, ch) * 0.32, Color("#d7a944"))
 	draw_circle(pos, min(cw, ch) * 0.17, Color("#f5dc8a"))
-	draw_string(ThemeDB.fallback_font, pos + Vector2(-20, ch * 0.65), "MINE", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE)
+	draw_string(ThemeDB.fallback_font, pos + Vector2(-20, ch * 0.65), "GOLD MINE", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
