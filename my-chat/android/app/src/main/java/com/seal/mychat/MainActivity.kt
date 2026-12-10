@@ -63,6 +63,7 @@ private fun MyChatApp() {
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
     var consentChecked by remember { mutableStateOf(false) }
+    var editingMessageId by remember { mutableStateOf<String?>(null) }
 
     val avatarPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -276,11 +277,38 @@ private fun MyChatApp() {
                                                 RoundedCornerShape(18.dp)
                                             ).padding(horizontal = 14.dp, vertical = 10.dp)
                                     ) {
-                                        Text(message.body.orEmpty(), color = Color.White)
+                                        Text(
+                                            if (message.deletedAt != null) "تم حذف الرسالة" else message.body.orEmpty(),
+                                            color = if (message.deletedAt != null) Muted else Color.White
+                                        )
+                                        if (message.editedAt != null && message.deletedAt == null) {
+                                            Text("تم التعديل", color = Muted, fontSize = 9.sp)
+                                        }
                                         Text(
                                             if (mine) "أنت" else "الطرف الآخر",
                                             color = Muted, fontSize = 10.sp
                                         )
+                                        if (mine && message.deletedAt == null) {
+                                            Row {
+                                                TextButton(onClick = {
+                                                    editingMessageId = message.id
+                                                    draft = message.body.orEmpty()
+                                                }) { Text("تعديل", fontSize = 11.sp) }
+                                                TextButton(onClick = {
+                                                    scope.launch {
+                                                        runCatching {
+                                                            MyChatBackend.deleteMessage(message.id)
+                                                            localStore.saveAll(MyChatBackend.loadMessages())
+                                                        }.onSuccess {
+                                                            messages = localStore.all()
+                                                            status = "تم حذف الرسالة من المحادثة"
+                                                        }.onFailure {
+                                                            status = it.message ?: "تعذر حذف الرسالة"
+                                                        }
+                                                    }
+                                                }) { Text("حذف", fontSize = 11.sp, color = Pink) }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -288,14 +316,39 @@ private fun MyChatApp() {
                         OutlinedTextField(
                             value = draft, onValueChange = { draft = it },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("اكتب رسالة") },
+                            label = { Text(if (editingMessageId == null) "اكتب رسالة" else "تعديل الرسالة") },
                             maxLines = 4
                         )
+                        if (editingMessageId != null) {
+                            TextButton(onClick = {
+                                editingMessageId = null
+                                draft = ""
+                            }) { Text("إلغاء التعديل") }
+                        }
                         Button(
                             enabled = draft.isNotBlank() && !busy,
                             onClick = {
-                                val senderId = profile?.userId ?: return@Button
                                 val textToSend = draft.trim()
+                                val editingId = editingMessageId
+                                if (editingId != null) {
+                                    scope.launch {
+                                        busy = true
+                                        runCatching {
+                                            MyChatBackend.editMessage(editingId, textToSend)
+                                            localStore.saveAll(MyChatBackend.loadMessages())
+                                        }.onSuccess {
+                                            messages = localStore.all()
+                                            draft = ""
+                                            editingMessageId = null
+                                            status = "تم تعديل الرسالة"
+                                        }.onFailure {
+                                            status = it.message ?: "تعذر تعديل الرسالة"
+                                        }
+                                        busy = false
+                                    }
+                                    return@Button
+                                }
+                                val senderId = profile?.userId ?: return@Button
                                 val localMessage = ChatMessage(
                                     id = UUID.randomUUID().toString(),
                                     senderId = senderId,
@@ -324,7 +377,7 @@ private fun MyChatApp() {
                                 }
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("إرسال") }
+                        ) { Text(if (editingMessageId == null) "إرسال" else "حفظ التعديل") }
                         Text("الرسائل التي تمت مزامنتها محفوظة على الجهاز ويمكن فتحها دون إنترنت.", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
                     }
                 }
