@@ -65,6 +65,7 @@ func _add_starting_mine() -> void:
 	structures.append(mine_data)
 	mines = 1
 	_refresh_map()
+
 func _build_interface() -> void:
 	var root := VBoxContainer.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -393,7 +394,7 @@ func _on_map_cell_pressed(cell: Vector2i) -> void:
 	if selected_build != "wall" and _active_construction_count() >= MAX_CONCURRENT_BUILDS:
 		message_label.text = "Construction limit: only 2 buildings at once."
 		return
-		if cash < int(data.cost):
+	if cash < int(data.cost):
 		message_label.text = "Not enough gold. Need %d." % data.cost
 		return
 	if not _valid_build_cell(cell):
