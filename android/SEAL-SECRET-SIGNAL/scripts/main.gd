@@ -372,7 +372,7 @@ func _new_player(player_name: String) -> Dictionary:
 func _on_peer_connected(id: int) -> void:
 	if not is_host:
 		return
-	if players.size() >= MAX_PLAYERS:
+	if players.size() >= MAX_PLAYERS or round_running or meeting_active:
 		multiplayer.multiplayer_peer.disconnect_peer(id)
 		return
 	players[id] = _new_player("PLAYER %d" % id)
@@ -397,6 +397,8 @@ func _on_peer_disconnected(id: int) -> void:
 	if is_host:
 		_broadcast_status("غادر لاعب — %d متبقٍ" % players.size())
 		_refresh_roster()
+		if round_running:
+			_evaluate_win_condition()
 
 func _on_connected() -> void:
 	local_id = multiplayer.get_unique_id()
@@ -422,7 +424,8 @@ func _start_round() -> void:
 	for id in players:
 		players[id].impostor = ids.slice(0, impostor_count).has(id)
 		players[id].alive = true
-		players[id].position = Vector3.ZERO
+		var spawn_angle := TAU * float(ids.find(id)) / float(maxi(1, ids.size()))
+		players[id].position = Vector3(cos(spawn_angle) * 2.4, 0.0, sin(spawn_angle) * 2.4)
 		players[id].input = Vector2.ZERO
 		unsafe_timers[id] = 0.0
 		kill_cooldowns[id] = 0.0
@@ -435,6 +438,7 @@ func _start_round() -> void:
 	for body in body_nodes:
 		body.queue_free()
 	body_nodes.clear()
+	_rpc_clear_bodies.rpc()
 	for id_variant in players.keys():
 		var id := int(id_variant)
 		var partners: Array[int] = []
@@ -588,12 +592,14 @@ func _try_eliminate(actor_id: int) -> void:
 		_broadcast_status("لا يوجد لاعب قريب بما يكفي.")
 		return
 	players[nearest_id].alive = false
+	players[nearest_id].input = Vector2.ZERO
 	body_positions.append(players[nearest_id].position)
 	_create_body(players[nearest_id].position)
 	_rpc_body_created.rpc(players[nearest_id].position)
 	kill_cooldowns[actor_id] = KILL_COOLDOWN
 	_broadcast_status("تم العثور على إشارة طوارئ جديدة — يمكن الإبلاغ عنها.")
 	_broadcast_snapshot()
+	_evaluate_win_condition()
 
 func _update_camp_signal(player_id: int, sector: int, delta: float) -> void:
 	if sector < 0 or not players[player_id].alive:
@@ -637,6 +643,21 @@ func _rpc_clear_bodies() -> void:
 	for body in body_nodes:
 		body.queue_free()
 	body_nodes.clear()
+
+func _evaluate_win_condition() -> void:
+	var alive_impostors := 0
+	var alive_crew := 0
+	for player_id in players:
+		if not players[player_id].alive:
+			continue
+		if players[player_id].impostor:
+			alive_impostors += 1
+		else:
+			alive_crew += 1
+	if alive_impostors == 0:
+		_end_round("فاز الطاقم — تم كشف جميع المندسين")
+	elif alive_impostors >= alive_crew:
+		_end_round("فاز المندسون — أصبح عددهم مساويًا للطاقم أو أكبر")
 
 func _create_body(position: Vector3) -> void:
 	var body := Node3D.new()
@@ -693,11 +714,10 @@ func _rpc_receive_snapshot(snapshot: Array) -> void:
 func _sync_world() -> void:
 	for id_variant in players.keys():
 		var id := int(id_variant)
-		if id == 1:
-			if not avatars.has(id):
-				avatars[id] = _create_avatar(id, true)
-			avatars[id].position = players[id].position
-			avatars[id].visible = players[id].alive
+		if not avatars.has(id):
+			avatars[id] = _create_avatar(id, id == 1)
+		avatars[id].position = players[id].position
+		avatars[id].visible = players[id].alive
 
 func _create_avatar(id: int, local: bool) -> Node3D:
 	var avatar := Node3D.new()
