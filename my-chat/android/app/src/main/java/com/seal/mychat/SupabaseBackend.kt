@@ -171,9 +171,11 @@ object MyChatBackend {
         }.decodeList<ChatMessage>().reversed()
 
     suspend fun sendTextMessage(message: ChatMessage) {
-        client.from("mc_messages").insert(
+        client.from("mc_messages").upsert(
             NewChatMessage(message.id, message.senderId, message.body.orEmpty(), message.messageType, message.replyTo)
-        )
+        ) {
+            onConflict = "id"
+        }
     }
 
     suspend fun sendAttachment(
