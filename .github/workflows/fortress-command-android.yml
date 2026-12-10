@@ -89,7 +89,13 @@ jobs:
 
       - name: Launch game scene headlessly
         working-directory: android/FORTRESS-COMMAND
-        run: godot --headless --path . --quit-after 10
+        run: |
+          set -o pipefail
+          godot --headless --verbose --path . --quit-after 10 2>&1 | tee /tmp/fortress-launch.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script" /tmp/fortress-launch.log; then
+            echo "Godot startup script errors detected."
+            exit 1
+          fi
 
       - name: Export Android APK
         working-directory: android/FORTRESS-COMMAND
