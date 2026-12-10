@@ -280,7 +280,7 @@ func _tower_attack(delta: float) -> void:
 		if float(building.attack_cd) > 0.0:
 			structures[building_index] = building
 			continue
-		var can_fire := ["tower", "cannon"].has(building.kind) or building.kind == "wall" and not building.get("weapon", "").is_empty()
+		var can_fire: bool = bool(["tower", "cannon"].has(building.kind) or (building.kind == "wall" and not str(building.get("weapon", "")).is_empty()))
 		if not can_fire:
 			continue
 		var attack_range := float(building.get("weapon_range", BUILDINGS[building.kind].range if BUILDINGS.has(building.kind) else 0.0))
