@@ -541,12 +541,16 @@ func _start_wave() -> void:
 			enemy_hp = 1000.0 + stage * 125.0
 			enemy_damage = 32 + stage * 2
 			enemy_reward = 260 + stage * 18
+		if stage == 100 and is_boss:
+			enemy_hp = 65000.0
+			enemy_damage = 480
+			enemy_reward = 8000
 		enemies.append({
-			"progress":-float(i) * 0.075, "lane":0.5, "hp":enemy_hp, "boss":is_boss, "attack_cd":0.5,
+			"progress":-float(i) * 0.075, "lane":0.5, "hp":enemy_hp, "boss":is_boss, "final_boss":stage == 100 and is_boss, "name":"THE SIEGE TITAN" if stage == 100 and is_boss else "Stage Boss" if is_boss else "Raider", "attack_cd":0.5,
 			"damage":enemy_damage, "reward":enemy_reward
 		})
 	wave_active = true
-	message_label.text = "BOSS STAGE %d • prepare your strongest defense!" % stage if boss else "STAGE %d • enemy wave approaching." % stage
+	message_label.text = "FINAL BOSS • THE SIEGE TITAN • STAGE 100" if stage == 100 else "BOSS STAGE %d • prepare your strongest defense!" % stage if boss else "STAGE %d • enemy wave approaching." % stage
 	_refresh_map()
 	_update_hud()
 
@@ -554,7 +558,7 @@ func _refresh_map() -> void:
 	map_view.set_battle_state(structures, enemies, friendly_units, stage)
 
 func _update_hud() -> void:
-	cash_label.text = "GOLD %d (+%.1f/s)" % [int(floor(cash)), float(workers) * WORKER_RATE]
+	cash_label.text = "GOLD %d • WORKERS %d/12 (+%.1f/s)" % [int(floor(cash)), workers, float(workers) * WORKER_RATE if mines > 0 else 0.0]
 	stage_label.text = "STAGE %d%s • WALL %d/25" % [stage, " BOSS" if stage % 10 == 0 else "", wall_level]
 	base_label.text = "BASE %d/2000" % base_hp
 
