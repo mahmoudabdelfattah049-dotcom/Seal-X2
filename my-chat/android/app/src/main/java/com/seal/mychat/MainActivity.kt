@@ -1,6 +1,7 @@
 package com.seal.mychat
 
 import android.os.Bundle
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -64,6 +65,38 @@ private fun MyChatApp() {
     var draft by remember { mutableStateOf("") }
     var consentChecked by remember { mutableStateOf(false) }
     var editingMessageId by remember { mutableStateOf<String?>(null) }
+
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val senderId = profile?.userId ?: return@launch
+                busy = true
+                runCatching {
+                    val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                    val name = context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                        val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else "attachment"
+                    } ?: "attachment"
+                    val type = when {
+                        mime.startsWith("image/") -> "image"
+                        mime.startsWith("video/") -> "video"
+                        mime.startsWith("audio/") -> "audio"
+                        else -> "document"
+                    }
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: error("تعذر قراءة الملف")
+                    MyChatBackend.sendAttachment(senderId, name, mime, type, bytes)
+                    localStore.saveAll(MyChatBackend.loadMessages())
+                }.onSuccess {
+                    messages = localStore.all()
+                    status = "تم إرسال الملف"
+                }.onFailure {
+                    status = it.message ?: "تعذر إرسال الملف"
+                }
+                busy = false
+            }
+        }
+    }
 
     val avatarPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -313,6 +346,11 @@ private fun MyChatApp() {
                                 }
                             }
                         }
+                        OutlinedButton(
+                            enabled = !busy && editingMessageId == null,
+                            onClick = { attachmentPicker.launch("*/*") },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("إرفاق صورة أو فيديو أو ملف أو صوت") }
                         OutlinedTextField(
                             value = draft, onValueChange = { draft = it },
                             modifier = Modifier.fillMaxWidth(),
