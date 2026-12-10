@@ -1000,9 +1000,9 @@ func _apply_remote_deploy(sender_id: int, data: Dictionary, action: Dictionary) 
 	elif team_id == 2:
 		inside_zone = cell.x >= 6 and cell.x <= 10
 	elif team_id == 3:
-		inside_zone = cell.y >= 0 and cell.y <= 3
+		inside_zone = cell.y >= 1 and cell.y <= 3
 	else:
-		inside_zone = cell.y >= 4 and cell.y <= 7
+		inside_zone = cell.y >= 4 and cell.y <= 6
 	if not inside_zone or float(data.cash) < int(UNITS[unit_key].cost):
 		return
 	data.cash = float(data.cash) - int(UNITS[unit_key].cost)
@@ -1255,6 +1255,8 @@ func _update_pvp_combat(delta: float) -> void:
 		match_over = true
 
 func _pvp_tower_attack(delta: float) -> void:
+	if match_over:
+		return
 	for building_index in range(structures.size()):
 		var building: Dictionary = structures[building_index]
 		if not building.get("complete", true):
