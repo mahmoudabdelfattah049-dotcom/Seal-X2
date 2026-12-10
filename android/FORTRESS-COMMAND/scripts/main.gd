@@ -70,6 +70,8 @@ var match_over := false
 var is_vs_computer := false
 var ai_clock := 0.0
 var match_state_clock := 0.0
+var pending_lobby_mode := "AI"
+var pending_team_gold := 900
 
 func _ready() -> void:
 	NetworkManager.connection_status_changed.connect(_on_network_status)
@@ -776,7 +778,7 @@ func _on_host_requested(player_name: String) -> void:
 	var result: Error = NetworkManager.host_game(NetworkManager.DEFAULT_PORT, NetworkManager.MAX_PLAYERS, player_name)
 	if result == OK:
 		NetworkManager.set_local_profile(player_name, lobby_panel.get_selected_team())
-		NetworkManager.configure_lobby("PVP", 900)
+		NetworkManager.configure_lobby(pending_lobby_mode, pending_team_gold)
 		lobby_panel.set_host_controls(true)
 		lobby_panel.set_room_active(true)
 		lobby_panel.set_host_addresses(NetworkManager.get_local_addresses())
@@ -794,8 +796,10 @@ func _on_profile_changed(player_name: String, team_id: int) -> void:
 	NetworkManager.set_local_profile(player_name, team_id)
 
 func _on_lobby_settings_changed(match_type: String, team_gold: int) -> void:
+	pending_lobby_mode = "AI" if match_type == "AI" else "PVP"
+	pending_team_gold = clampi(team_gold, NetworkManager.MIN_STARTING_GOLD, NetworkManager.MAX_STARTING_GOLD)
 	if NetworkManager.is_host:
-		NetworkManager.configure_lobby(match_type, team_gold)
+		NetworkManager.configure_lobby(pending_lobby_mode, pending_team_gold)
 
 func _on_start_match_requested() -> void:
 	NetworkManager.start_match()
