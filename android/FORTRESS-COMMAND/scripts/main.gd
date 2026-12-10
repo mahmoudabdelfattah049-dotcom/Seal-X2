@@ -589,6 +589,7 @@ func _on_lan_match_started(config: Dictionary) -> void:
 	lan_controller.setup(lan_match_config)
 	lan_local_team = lan_controller.get_player_team(lan_local_player_id)
 	NetworkManager.action_requested.connect(_on_lan_action_requested)
+	NetworkManager.action_result_received.connect(_on_lan_action_result)
 	if not NetworkManager.peer_left.is_connected(_on_lan_peer_left):
 		NetworkManager.peer_left.connect(_on_lan_peer_left)
 	NetworkManager.match_snapshot_received.connect(_apply_lan_snapshot)
@@ -615,6 +616,8 @@ func _on_lan_connection_status(message: String) -> void:
 func _leave_lan_match() -> void:
 	if NetworkManager.action_requested.is_connected(_on_lan_action_requested):
 		NetworkManager.action_requested.disconnect(_on_lan_action_requested)
+	if NetworkManager.action_result_received.is_connected(_on_lan_action_result):
+		NetworkManager.action_result_received.disconnect(_on_lan_action_result)
 	if NetworkManager.peer_left.is_connected(_on_lan_peer_left):
 		NetworkManager.peer_left.disconnect(_on_lan_peer_left)
 	if NetworkManager.match_snapshot_received.is_connected(_apply_lan_snapshot):
@@ -652,17 +655,25 @@ func _on_lan_peer_left(peer_id: int) -> void:
 func _on_lan_action_requested(sender_id: int, action: Dictionary) -> void:
 	if not lan_match_active or not NetworkManager.is_host or not is_instance_valid(lan_controller):
 		return
-	if lan_controller.command(sender_id, action):
+	var accepted := lan_controller.command(sender_id, action)
+	NetworkManager.send_action_result(sender_id, accepted, "Command accepted." if accepted else "Action rejected: check your gold, territory, mine and construction limit.")
+	if accepted:
 		_publish_lan_snapshot()
 		_refresh_lan_view()
+
+func _on_lan_action_result(success: bool, message: String) -> void:
+	message_label.text = message if success else "REJECTED • " + message
 
 func _submit_lan_action(action: Dictionary) -> void:
 	if not lan_match_active:
 		return
 	if NetworkManager.is_host:
-		if lan_controller.command(lan_local_player_id, action):
+		var accepted := lan_controller.command(lan_local_player_id, action)
+		if accepted:
 			_publish_lan_snapshot()
 			_refresh_lan_view()
+		else:
+			message_label.text = "Action rejected: check gold, territory, mine and construction limit."
 	else:
 		NetworkManager.request_action(action)
 
