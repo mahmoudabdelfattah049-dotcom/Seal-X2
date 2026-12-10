@@ -288,6 +288,7 @@ func _update_enemy_combat(delta: float) -> void:
 			if building.hp <= 0.0:
 				if building.kind == "mine":
 					mines = maxi(0, mines - 1)
+					workers = mini(workers, mines * 4)
 				structures.remove_at(target_building)
 				message_label.text = "%s was destroyed!" % BUILDINGS.get(building.kind, {"name":"Building"}).name
 			else:
