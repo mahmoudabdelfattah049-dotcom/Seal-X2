@@ -147,6 +147,7 @@ private fun MyChatApp() {
                             Spacer(Modifier.width(8.dp))
                             Text(if (avatarUri == null) "اختيار صورة الملف الشخصي" else "تم اختيار الصورة")
                         }
+                        TextButton(onClick = { stage = 0 }) { Text("تغيير كود الدخول") }
                         Button(
                             enabled = username.trim().length >= 2 && !busy,
                             onClick = {
@@ -263,7 +264,7 @@ private fun MyChatApp() {
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("إرسال") }
-                        Text("الرسائل المحمّلة متاحة بعد حفظها محليًا في مرحلة التخزين دون اتصال.", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
+                        Text("الرسائل التي تمت مزامنتها محفوظة على الجهاز ويمكن فتحها دون إنترنت.", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
                     }
                 }
                 if (status.isNotBlank()) {
