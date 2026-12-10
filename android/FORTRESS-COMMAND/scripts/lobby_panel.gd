@@ -166,3 +166,6 @@ func set_host_controls(enabled: bool) -> void:
 	join_button.disabled = enabled
 	apply_button.disabled = false
 	start_button.disabled = not enabled
+
+func get_selected_team() -> int:
+	return team_option.get_selected_id()
