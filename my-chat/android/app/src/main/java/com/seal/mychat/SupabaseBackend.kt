@@ -2,8 +2,8 @@ package com.seal.mychat
 
 import com.seal.mychat.BuildConfig
 import io.github.jan.supabase.createSupabaseClient
-import io.github.jan.supabase.gotrue.GoTrue
-import io.github.jan.supabase.gotrue.gotrue
+import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.postgrest.Postgrest
@@ -123,7 +123,7 @@ object MyChatBackend {
         supabaseUrl = BuildConfig.SUPABASE_URL,
         supabaseKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
     ) {
-        install(GoTrue)
+        install(Auth)
         install(Functions)
         install(Postgrest)
         install(Storage)
@@ -131,13 +131,12 @@ object MyChatBackend {
     }
 
     suspend fun ensureAnonymousSession(): String {
-        val existing = client.gotrue.currentSessionOrNull()
+        val existing = client.auth.currentSessionOrNull()
         if (existing != null) {
-            val currentUser = client.gotrue.retrieveUserForCurrentSession()
-            return currentUser.id
+            return client.auth.currentUserOrNull()?.id ?: error("جلسة الدخول غير مكتملة")
         }
-        client.gotrue.signInAnonymously()
-        return client.gotrue.retrieveUserForCurrentSession().id
+        client.auth.signInAnonymously()
+        return client.auth.currentUserOrNull()?.id ?: error("تعذر استرجاع المستخدم بعد تسجيل الدخول")
     }
 
     suspend fun uploadAvatar(userId: String, bytes: ByteArray): String {
