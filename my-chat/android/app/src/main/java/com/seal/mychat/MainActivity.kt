@@ -251,7 +251,7 @@ private fun MyChatApp() {
                 channel.join(blockUntilJoined = true)
                 changes.collect {
                     runCatching { MyChatBackend.loadMessages() }.onSuccess { remote ->
-                        val knownIds = messages.map { it.id }.toSet()
+                        val knownIds = localStore.all().map { it.id }.toSet()
                         remote.asSequence()
                             .filter { it.senderId != userId && it.deletedAt == null && it.id !in knownIds }
                             .forEach { showIncomingMessageNotification(context, it) }
@@ -590,7 +590,7 @@ private fun MyChatApp() {
                                         status = "تم إرسال الرسالة"
                                     }.onFailure {
                                         messages = localStore.all()
-                                        status = "تعذر الإرسال؛ ستتم إعادة المحاولة عند عودة الاتصال"
+                                        status = "تعذر الإرسال؛ الرسالة محفوظة محليًا، وستُعاد المحاولة عند التحديث أو فتح التطبيق"
                                     }
                                     busy = false
                                 }
