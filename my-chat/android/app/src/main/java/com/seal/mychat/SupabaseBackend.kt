@@ -4,6 +4,8 @@ import com.seal.mychat.BuildConfig
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.gotrue.GoTrue
 import io.github.jan.supabase.gotrue.gotrue
+import io.github.jan.supabase.functions.Functions
+import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.rpc
@@ -14,8 +16,16 @@ import io.github.jan.supabase.storage.Storage
 import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import io.ktor.client.call.body
 import java.time.Instant
 import java.util.UUID
+
+@Serializable
+data class CallTokenResponse(
+    @SerialName("serverUrl") val serverUrl: String,
+    val token: String,
+    @SerialName("roomName") val roomName: String
+)
 
 @Serializable
 data class InviteClaim(
@@ -114,6 +124,7 @@ object MyChatBackend {
         supabaseKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
     ) {
         install(GoTrue)
+        install(Functions)
         install(Postgrest)
         install(Storage)
         install(Realtime)
@@ -262,4 +273,7 @@ object MyChatBackend {
             onConflict = "message_id,user_id"
         }
     }
+
+    suspend fun getCallToken(): CallTokenResponse =
+        client.functions.invoke("my-chat-call-token").body<CallTokenResponse>()
 }
