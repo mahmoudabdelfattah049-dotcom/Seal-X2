@@ -747,6 +747,7 @@ func _build_lobby_overlay() -> void:
 	lobby_panel.profile_changed.connect(_on_profile_changed)
 	lobby_panel.settings_changed.connect(_on_lobby_settings_changed)
 	lobby_panel.close_requested.connect(_close_lobby)
+	lobby_panel.leave_requested.connect(_on_leave_room_requested)
 	center.add_child(lobby_panel)
 	lobby_layer.visible = false
 
@@ -756,6 +757,7 @@ func _open_lobby() -> void:
 	lobby_panel.set_host_controls(false)
 	if NetworkManager.is_host:
 		lobby_panel.set_host_controls(true)
+		lobby_panel.set_room_active(true)
 		lobby_panel.set_host_addresses(NetworkManager.get_local_addresses())
 		lobby_panel.set_lobby(NetworkManager.get_lobby_snapshot())
 
@@ -776,6 +778,7 @@ func _on_join_requested(host_ip: String, player_name: String) -> void:
 	var result: Error = NetworkManager.join_game(host_ip, NetworkManager.DEFAULT_PORT, player_name)
 	if result == OK:
 		lobby_panel.set_host_controls(false)
+		lobby_panel.set_room_active(true)
 		lobby_panel.set_status("Connecting to host. Both phones must remain on the same hotspot.")
 
 func _on_profile_changed(player_name: String, team_id: int) -> void:
@@ -801,6 +804,7 @@ func _on_lobby_updated(snapshot: Dictionary) -> void:
 	if is_instance_valid(lobby_panel):
 		lobby_panel.set_lobby(snapshot)
 		lobby_panel.set_host_controls(NetworkManager.is_host)
+		lobby_panel.set_room_active(NetworkManager.multiplayer.multiplayer_peer != null)
 
 func _on_network_match_started(config: Dictionary) -> void:
 	network_match_active = true
@@ -1300,3 +1304,29 @@ func _restart_network_ai_match() -> void:
 		wall_level = 1
 	_start_wave()
 	_broadcast_match_state()
+
+func _on_leave_room_requested() -> void:
+	NetworkManager.close_session()
+	network_match_active = false
+	match_over = false
+	match_config.clear()
+	player_economy.clear()
+	team_wall_levels.clear()
+	team_base_hp.clear()
+	team_eliminated.clear()
+	structures.clear()
+	enemies.clear()
+	friendly_units.clear()
+	mode = "COOP"
+	cash = STARTING_CASH
+	base_hp = 2000
+	workers = 0
+	mines = 0
+	wall_level = 1
+	map_view.set_mode("COOP")
+	_add_starting_mine()
+	_start_wave()
+	lobby_panel.set_room_active(false)
+	lobby_panel.set_host_controls(false)
+	lobby_panel.set_status("You left the hotspot room.")
+	_update_hud()
