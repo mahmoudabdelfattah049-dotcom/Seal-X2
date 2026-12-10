@@ -8,6 +8,7 @@ import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.rpc
 import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.storage.Storage
 import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.SerialName
@@ -54,6 +55,7 @@ object MyChatBackend {
         install(GoTrue)
         install(Postgrest)
         install(Storage)
+        install(Realtime)
     }
 
     suspend fun ensureAnonymousSession(): String {
