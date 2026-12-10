@@ -26,11 +26,13 @@ data class ChatMessage(
     @SerialName("sender_id") val senderId: String,
     val body: String?,
     @SerialName("message_type") val messageType: String,
-    @SerialName("created_at") val createdAt: String
+    @SerialName("created_at") val createdAt: String,
+    @kotlinx.serialization.Transient val pending: Boolean = false
 )
 
 @Serializable
 data class NewChatMessage(
+    val id: String,
     @SerialName("sender_id") val senderId: String,
     val body: String,
     @SerialName("message_type") val messageType: String = "text"
@@ -85,7 +87,9 @@ object MyChatBackend {
             limit(count = 100)
         }.decodeList<ChatMessage>().reversed()
 
-    suspend fun sendTextMessage(senderId: String, body: String) {
-        client.from("mc_messages").insert(NewChatMessage(senderId, body))
+    suspend fun sendTextMessage(message: ChatMessage) {
+        client.from("mc_messages").insert(
+            NewChatMessage(message.id, message.senderId, message.body.orEmpty(), message.messageType)
+        )
     }
 }
