@@ -14,7 +14,7 @@ A 2D, landscape-first Android real-time strategy game prototype built with Godot
 - The current solo prototype starts with one free gold mine; mines are not purchasable or buildable.
 - Construction timers with a maximum of two simultaneous non-wall construction jobs per player; wall placement is instant.
 - Building health and construction progress are shown on the tactical map.
-- Mine economy in the solo prototype: each worker generates **0.8 gold per second**, with a limit of **12 workers** in the starting mine. Separate mines and worker limits for multiple teammates are not implemented yet.
+- Solo and LAN mine economy: each worker generates **0.8 gold per second**, with a limit of **12 workers per player**. In LAN matches every human player has a separate mine, worker count and wallet.
 - Each worker costs 100 gold. If a player's mine is destroyed, that player's mining income stops.
 - Additional gold comes from defeating attackers and clearing waves. Bosses pay a larger reward.
 - Unit roster with distinct costs, health, damage, range, attack interval, movement speed and armor:
@@ -33,7 +33,7 @@ A 2D, landscape-first Android real-time strategy game prototype built with Godot
 - LAN skirmish simulation includes individual player wallets and free personal mines, up to 12 workers per mine, two-team base health, shared team wall upgrades, unit deployment, basic unit-vs-unit combat, structure damage, towers/cannons, wall-mounted arrows/launchers, and a basic computer opponent.
 
 ## Economy tuning (initial balance)
-- Starting wallet: 900 gold.
+- Solo Survival starting wallet: 900 gold. LAN starting gold is chosen by the host as a budget per team and split evenly among that team's players.
 - Free personal mine for every player at LAN match start.
 - Worker: 100 gold, 0.8 gold/second.
 - Twelve workers maximum per player, including teammates; each player’s mine and wallet are independent.
@@ -44,7 +44,7 @@ A 2D, landscape-first Android real-time strategy game prototype built with Godot
 These are starting balance values and should be tuned through repeated playtests.
 
 ## Important status and limitations
-This repository is still an evolving prototype, **not yet a release-certified multiplayer game**. The LAN lobby, host-authoritative command flow, per-player team budget split, separate player wallets/mines, and a basic two-side battle simulation have been added, but they still require successful Godot import/headless validation and real two-phone hotspot testing. The current LAN map uses two opposing sides; free-for-all, four-way maps, fort capture points, multi-route/central meeting-point maps, advanced target-team orders, disconnect recovery/rejoin, anti-cheat hardening, and deeper AI tactics are not implemented. Co-op Survival wave synchronization is also separate future work. Vehicle roles and combat balance need further playtesting. Do not treat a successful APK export alone as proof that multiplayer works on every Android hotspot/device.
+This repository is still an evolving prototype, **not yet a release-certified multiplayer game**. The LAN lobby, host-authoritative command flow, per-player team budget split, separate player wallets/mines, and a basic two-side battle simulation have been added, but they still require successful Godot import/headless validation and real two-phone hotspot testing. The current LAN map uses two opposing sides; free-for-all, four-way maps, fort capture points, multi-route/central meeting-point maps, advanced target-team orders, automatic reconnection/rejoin, anti-cheat hardening, and deeper AI tactics are not implemented. Co-op Survival wave synchronization is also separate future work. Vehicle roles and combat balance need further playtesting. Do not treat a successful APK export alone as proof that multiplayer works on every Android hotspot/device.
 
 ## Run in Godot
 1. Install Godot 4.3 or newer.
