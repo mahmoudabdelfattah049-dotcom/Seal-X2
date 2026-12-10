@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 class LocalMessageStore(context: Context) :
-    SQLiteOpenHelper(context, "mychat-local.db", null, 3) {
+    SQLiteOpenHelper(context, "mychat-local.db", null, 4) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""
@@ -26,7 +26,7 @@ class LocalMessageStore(context: Context) :
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) db.execSQL("ALTER TABLE cached_messages ADD COLUMN deleted_at TEXT")
-        if (oldVersion < 3) db.execSQL("ALTER TABLE cached_messages ADD COLUMN edited_at TEXT")
+        if (oldVersion < 3) db.execSQL("ALTER TABLE cached_messages ADD COLUMN edited_at TEXT")\n        if (oldVersion < 4) db.execSQL("ALTER TABLE cached_messages ADD COLUMN reply_to TEXT")
     }
 
     @Synchronized
@@ -61,7 +61,7 @@ class LocalMessageStore(context: Context) :
     fun all(): List<ChatMessage> {
         val result = mutableListOf<ChatMessage>()
         readableDatabase.rawQuery(
-            "SELECT id,sender_id,body,message_type,created_at,pending,deleted_at,edited_at FROM cached_messages ORDER BY created_at ASC",
+            "SELECT id,sender_id,body,message_type,created_at,pending,deleted_at,edited_at,reply_to FROM cached_messages ORDER BY created_at ASC",
             null
         ).use { cursor ->
             while (cursor.moveToNext()) {
