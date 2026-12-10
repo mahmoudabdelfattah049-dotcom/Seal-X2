@@ -174,21 +174,27 @@ func _process(delta: float) -> void:
 		map_view.set_battle_state(structures, enemies, friendly_units, stage)
 		_update_hud()
 
+
 func _tower_attack() -> void:
 	if enemies.is_empty():
 		return
 	for building in structures:
-		if not building.get("complete", true) or not ["tower", "cannon"].has(building.kind):
+		if not building.get("complete", true):
 			continue
+		var can_fire := ["tower", "cannon"].has(building.kind) or building.kind == "wall" and not building.get("weapon", "").is_empty()
+		if not can_fire:
+			continue
+		var attack_range := float(building.get("weapon_range", BUILDINGS[building.kind].range if BUILDINGS.has(building.kind) else 0.0))
+		var attack_damage := float(building.get("weapon_damage", BUILDINGS[building.kind].damage if BUILDINGS.has(building.kind) else 0.0))
 		var best_index := -1
 		var best_distance := 999.0
 		for i in range(enemies.size()):
 			var distance := absf(1.0 - float(enemies[i].get("progress", 0.0)) - float(building.get("lane", 0.5)))
-			if distance < float(BUILDINGS[building.kind].range) and distance < best_distance:
+			if distance < attack_range and distance < best_distance:
 				best_distance = distance
 				best_index = i
 		if best_index >= 0:
-			_damage_enemy(best_index, float(BUILDINGS[building.kind].damage))
+			_damage_enemy(best_index, attack_damage)
 
 func _update_unit_combat(delta: float) -> void:
 	for i in range(friendly_units.size()):
@@ -357,6 +363,9 @@ func _on_map_cell_pressed(cell: Vector2i) -> void:
 	if not selected_unit.is_empty():
 		_deploy_unit(cell)
 		return
+	if selected_build == "wall_arrow" or selected_build == "wall_launcher":
+		_install_wall_weapon(cell, selected_build)
+		return
 	if not BUILDINGS.has(selected_build):
 		message_label.text = "Choose a unit or building first."
 		return
@@ -385,11 +394,43 @@ func _valid_build_cell(cell: Vector2i) -> bool:
 	if cell.x < 2 or cell.x > 9 or cell.y < 1 or cell.y > 6:
 		message_label.text = "Choose a clear tile in the build zone."
 		return false
+	if selected_build == "wall" and cell.x != 5:
+		message_label.text = "Place wall segments along your team border (column 6)."
+		return false
 	for item in structures:
 		if item.cell == cell:
 			message_label.text = "That tile is occupied."
 			return false
 	return true
+
+
+func _install_wall_weapon(cell: Vector2i, weapon_type: String) -> void:
+	var wall_index := -1
+	for i in range(structures.size()):
+		if structures[i].kind == "wall" and structures[i].cell == cell and structures[i].get("complete", true):
+			wall_index = i
+			break
+	if wall_index < 0:
+		message_label.text = "Tap an existing completed wall segment first."
+		return
+	var cost := 120 if weapon_type == "wall_arrow" else 300
+	var wall: Dictionary = structures[wall_index]
+	if not wall.get("weapon", "").is_empty():
+		message_label.text = "This wall already has a mounted weapon."
+		return
+	if cash < cost:
+		message_label.text = "Not enough gold. Need %d." % cost
+		return
+	cash -= cost
+	wall.weapon = "arrows" if weapon_type == "wall_arrow" else "launcher"
+	wall.weapon_damage = 22.0 if weapon_type == "wall_arrow" else 78.0
+	wall.weapon_range = 0.34 if weapon_type == "wall_arrow" else 0.43
+	wall.weapon_rate = 0.85 if weapon_type == "wall_arrow" else 2.0
+	wall.weapon_cd = 0.0
+	structures[wall_index] = wall
+	message_label.text = "%s mounted on wall. Upgrade is instant." % ("Arrow squad" if weapon_type == "wall_arrow" else "Siege launcher")
+	_refresh_map()
+	_update_hud()
 
 func _build_mine(cell: Vector2i) -> void:
 	selected_build = "mine"
