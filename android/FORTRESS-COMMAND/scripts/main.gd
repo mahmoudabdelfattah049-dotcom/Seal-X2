@@ -150,7 +150,7 @@ func _process(delta: float) -> void:
 			var enemy: Dictionary = enemies[i]
 			enemy.progress = float(enemy.get("progress", 0.0)) + delta * (0.018 + stage * 0.00022)
 			if enemy.progress >= 1.0:
-				base_hp = max(0, base_hp - int(enemy.get("damage", 8)))
+				_damage_base(int(enemy.get("damage", 8)))
 				enemies.remove_at(i)
 			else:
 				enemies[i] = enemy
@@ -201,9 +201,25 @@ func _update_unit_combat(delta: float) -> void:
 					closest = distance
 					target_index = j
 			if target_index >= 0:
-				_damage_enemy(target_index, float(unit.damage))
+				var barracks_bonus := 1.15 if _has_building("barracks") else 1.0
+				_damage_enemy(target_index, float(unit.damage) * barracks_bonus)
 				unit.cooldown = float(unit.rate)
 		friendly_units[i] = unit
+
+func _has_building(kind: String) -> bool:
+	for building in structures:
+		if building.kind == kind:
+			return true
+	return false
+
+func _damage_base(raw_damage: int) -> void:
+	var wall_count := 0
+	for building in structures:
+		if building.kind == "wall":
+			wall_count += 1
+	var reduction := minf(0.70, float(wall_count) * 0.08)
+	var final_damage := maxi(1, int(ceil(float(raw_damage) * (1.0 - reduction))))
+	base_hp = maxi(0, base_hp - final_damage)
 
 func _damage_enemy(index: int, amount: float) -> void:
 	if index < 0 or index >= enemies.size():
