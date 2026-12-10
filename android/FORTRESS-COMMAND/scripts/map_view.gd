@@ -46,6 +46,8 @@ func _draw() -> void:
 		draw_rect(rect, color)
 		draw_rect(rect, Color("#f4f0dc"), false, 2.0)
 		var letter := "T" if kind == "tower" else "M" if kind == "mine" else "B" if kind == "barracks" else "F" if kind == "fort" else "C" if kind == "cannon" else "W"
+		if kind == "wall" and not item.get("weapon", "").is_empty():
+			letter = "A" if item.weapon == "arrows" else "L"
 		draw_string(ThemeDB.fallback_font, center + Vector2(-5, 5), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#182126"))
 		var hp_ratio := clampf(float(item.get("hp", 1.0)) / maxf(1.0, float(item.get("max_hp", item.get("hp", 1.0)))), 0.0, 1.0)
 		draw_rect(Rect2(center + Vector2(-cell_w * 0.28, cell_h * 0.34), Vector2(cell_w * 0.56, 3)), Color("#532d2b"))
