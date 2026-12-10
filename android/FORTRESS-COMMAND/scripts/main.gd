@@ -1109,6 +1109,18 @@ func _team_base_position(team_id: int) -> Vector2:
 func _unit_map_position(unit: Dictionary) -> Vector2:
 	return Vector2(float(unit.get("x", float(unit.get("progress", 0.0)) * 12.0)), float(unit.get("y", float(unit.get("lane", 0.5)) * 8.0)))
 
+func _team_defense_position(team_id: int) -> Vector2:
+	match team_id:
+		1:
+			return Vector2(1.9, 4.0)
+		2:
+			return Vector2(10.1, 4.0)
+		3:
+			return Vector2(6.0, 1.9)
+		4:
+			return Vector2(6.0, 6.1)
+	return Vector2(6.0, 4.0)
+
 func _update_pvp_combat(delta: float) -> void:
 	if match_over or team_base_hp.is_empty():
 		return
@@ -1124,11 +1136,13 @@ func _update_pvp_combat(delta: float) -> void:
 		var own_team := int(unit.get("team", 1))
 		if bool(team_eliminated.get(own_team, false)):
 			continue
+		var stance := str(unit.get("stance", "defend"))
+		var is_attacking := stance == "attack"
 		var target_team := int(unit.get("target_team", 0))
-		if target_team == own_team or not team_base_hp.has(target_team) or bool(team_eliminated.get(target_team, false)):
+		if is_attacking and (target_team == own_team or not team_base_hp.has(target_team) or bool(team_eliminated.get(target_team, false))):
 			target_team = _first_enemy_team_for(owner_id)
 			unit.target_team = target_team
-		if target_team <= 0:
+		if is_attacking and target_team <= 0:
 			friendly_units[i] = unit
 			continue
 		var position := _unit_map_position(unit)
@@ -1140,7 +1154,10 @@ func _update_pvp_combat(delta: float) -> void:
 			if i == j:
 				continue
 			var enemy_unit: Dictionary = friendly_units[j]
-			if int(enemy_unit.get("team", own_team)) != target_team or float(enemy_unit.get("hp", 0.0)) <= 0.0:
+			var enemy_team := int(enemy_unit.get("team", own_team))
+			if enemy_team == own_team or float(enemy_unit.get("hp", 0.0)) <= 0.0:
+				continue
+			if is_attacking and enemy_team != target_team:
 				continue
 			var distance := position.distance_to(_unit_map_position(enemy_unit))
 			if distance < nearest_unit_distance:
@@ -1158,6 +1175,14 @@ func _update_pvp_combat(delta: float) -> void:
 						player_economy[owner_id] = reward_data
 				friendly_units[target_unit_index] = target_unit
 				unit.cooldown = float(unit.get("rate", 1.0))
+			friendly_units[i] = unit
+			continue
+		if not is_attacking:
+			var defense_position := _team_defense_position(own_team)
+			var speed := maxf(0.02, float(unit.get("speed", 0.08))) * 12.0
+			position = position.move_toward(defense_position, speed * delta)
+			unit.x = position.x
+			unit.y = position.y
 			friendly_units[i] = unit
 			continue
 		var target_structure_index := -1
@@ -1195,8 +1220,8 @@ func _update_pvp_combat(delta: float) -> void:
 			if position.distance_to(movement_target) <= 0.55:
 				unit.passed_center = true
 				movement_target = base_position
-		var speed := maxf(0.02, float(unit.get("speed", 0.08))) * 12.0
-		position = position.move_toward(movement_target, speed * delta)
+		var move_speed := maxf(0.02, float(unit.get("speed", 0.08))) * 12.0
+		position = position.move_toward(movement_target, move_speed * delta)
 		unit.x = position.x
 		unit.y = position.y
 		if position.distance_to(base_position) <= 0.8 and float(unit.cooldown) <= 0.0:
@@ -1217,6 +1242,9 @@ func _update_pvp_combat(delta: float) -> void:
 	if remaining.size() == 1 and not match_over:
 		message_label.text = "TEAM %d WINS • MATCH COMPLETE" % remaining[0]
 		match_config["winner_team"] = remaining[0]
+		match_over = true
+	elif remaining.is_empty() and not match_over:
+		message_label.text = "DRAW • ALL TEAMS ELIMINATED"
 		match_over = true
 
 func _pvp_tower_attack(delta: float) -> void:
