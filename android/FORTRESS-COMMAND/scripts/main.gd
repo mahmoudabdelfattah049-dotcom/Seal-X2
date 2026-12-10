@@ -3,10 +3,8 @@ extends Control
 const MapViewScript = preload("res://scripts/map_view.gd")
 const STARTING_CASH := 900
 const MAX_CONCURRENT_BUILDS := 2
-const MAX_WORKERS := 12
-const MAX_MINES := 3
+const MAX_WORKERS_PER_PLAYER := 12
 const WORKER_COST := 100
-const MINE_COST := 220
 const WORKER_RATE := 0.8
 const BUILDINGS := {
 	"tower": {"name":"Arrow Tower", "cost":180, "hp":360, "damage":28, "range":0.34, "rate":0.8, "build_time":18.0},
@@ -14,7 +12,6 @@ const BUILDINGS := {
 	"barracks": {"name":"Barracks", "cost":260, "hp":620, "damage":0, "range":0.0, "rate":1.0, "build_time":25.0},
 	"fort": {"name":"Command Fort", "cost":450, "hp":1800, "damage":0, "range":0.0, "rate":1.0, "build_time":40.0},
 	"cannon": {"name":"Cannon Tower", "cost":650, "hp":520, "damage":105, "range":0.43, "rate":2.2, "build_time":50.0},
-	"mine": {"name":"Gold Mine", "cost":220, "hp":500, "damage":0, "range":0.0, "rate":1.0, "build_time":20.0}
 }
 const UNITS := {
 	"recruit": {"name":"Recruit", "role":"Melee", "cost":90, "hp":105, "damage":13, "range":0.10, "rate":1.0, "speed":0.12, "armor":0},
@@ -32,8 +29,9 @@ const UNITS := {
 
 var mode := "COOP"
 var cash: float = STARTING_CASH
-var mines := 0
+var mines := 1
 var workers := 0
+var wall_level := 1
 var stage := 1
 var base_hp := 2000
 var enemies: Array[Dictionary] = []
@@ -58,9 +56,15 @@ var unit_buttons: Dictionary = {}
 
 func _ready() -> void:
 	_build_interface()
+	_add_starting_mine()
 	_start_wave()
 	_update_hud()
 
+func _add_starting_mine() -> void:
+	var mine_data := {"kind":"mine", "cell":Vector2i(3, 2), "lane":0.3125, "hp":900.0, "max_hp":900.0, "complete":true, "build_remaining":0.0}
+	structures.append(mine_data)
+	mines = 1
+	_refresh_map()
 func _build_interface() -> void:
 	var root := VBoxContainer.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -105,8 +109,9 @@ func _build_interface() -> void:
 	root.add_child(economy_scroll)
 	var economy_bar := HBoxContainer.new()
 	economy_scroll.add_child(economy_bar)
-	_add_button(economy_bar, "MINE $220", func(): _select_build("mine"))
-	_add_button(economy_bar, "HIRE $100", _buy_worker)
+	
+	_add_button(economy_bar, "HIRE WORKER $100", _buy_worker)
+	_add_button(economy_bar, "UPGRADE WALL", _upgrade_wall)
 	_add_button(economy_bar, "TOWER $180", func(): _select_build("tower"))
 	_add_button(economy_bar, "WALL $90", func(): _select_build("wall"))
 	_add_button(economy_bar, "BARRACKS $260", func(): _select_build("barracks"))
@@ -148,6 +153,7 @@ func _process(delta: float) -> void:
 	if income_clock >= 1.0:
 		income_clock -= 1.0
 		if mines > 0:
+			if mines > 0:
 			cash += float(workers) * WORKER_RATE
 		_update_hud()
 	if mode == "COOP" and wave_active:
