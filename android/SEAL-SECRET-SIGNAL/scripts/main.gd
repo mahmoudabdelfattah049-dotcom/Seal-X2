@@ -127,9 +127,9 @@ func _server_tick(delta: float) -> void:
 			else:
 				# Allow sliding along walls instead of stopping all movement.
 				var x_position := Vector3(p.x + step.x, p.y, p.z)
-				var z_position := Vector3(p.x, p.y, p.z + step.y)
 				if not _position_blocked(x_position):
 					p.x = x_position.x
+				var z_position := Vector3(p.x, p.y, p.z + step.y)
 				if not _position_blocked(z_position):
 					p.z = z_position.z
 			p.x = clampf(p.x, -21.0, 21.0)
