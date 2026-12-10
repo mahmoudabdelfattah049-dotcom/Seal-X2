@@ -200,7 +200,6 @@ func _process(delta: float) -> void:
 				match_state_clock = 0.0
 				_broadcast_match_state()
 				_update_hud()
-				_update_hud()
 	else:
 		income_clock += delta
 		if income_clock >= 1.0:
@@ -951,7 +950,7 @@ func _apply_remote_deploy(sender_id: int, data: Dictionary, action: Dictionary) 
 	player_economy[sender_id] = data
 	unit_serial += 1
 	var unit_data: Dictionary = UNITS[unit_key]
-	friendly_units.append({"id":unit_serial, "key":unit_key, "name":unit_data.name, "role":unit_data.role, "hp":unit_data.hp, "max_hp":unit_data.hp, "damage":unit_data.damage, "range":unit_data.range, "rate":unit_data.rate, "speed":unit_data.speed, "armor":unit_data.armor, "progress":float(cell.x) / 12.0, "lane":float(cell.y) / 8.0, "x":float(cell.x) + 0.5, "y":float(cell.y) + 0.5, "stance":command_stance, "target_team":selected_target_team, "cooldown":0.2, "owner_id":sender_id, "team":team_id})
+	friendly_units.append({"id":unit_serial, "key":unit_key, "name":unit_data.name, "role":unit_data.role, "hp":unit_data.hp, "max_hp":unit_data.hp, "damage":unit_data.damage, "range":unit_data.range, "rate":unit_data.rate, "speed":unit_data.speed, "armor":unit_data.armor, "progress":float(cell.x) / 12.0, "lane":float(cell.y) / 8.0, "x":float(cell.x) + 0.5, "y":float(cell.y) + 0.5, "stance":command_stance, "target_team":int(action.get("target_team", selected_target_team)), "cooldown":0.2, "owner_id":sender_id, "team":team_id})
 	_broadcast_match_state()
 
 func _broadcast_match_state() -> void:
@@ -1012,3 +1011,184 @@ func _apply_remote_wall_weapon(sender_id: int, data: Dictionary, cell_data: Arra
 	wall.weapon_cd = 0.0
 	structures[wall_index] = wall
 	_broadcast_match_state()
+
+func _set_target_team(team_id: int) -> void:
+	var own_team := 1
+	if player_economy.has(local_player_id):
+		own_team = int(player_economy[local_player_id].get("team", 1))
+	if team_id == own_team:
+		message_label.text = "Choose an opposing team as the target."
+		return
+	selected_target_team = clampi(team_id, 1, 4)
+	message_label.text = "New deployment target: Team %d." % selected_target_team
+
+func _first_enemy_team_for(player_id: int) -> int:
+	var own_team := 1
+	if player_economy.has(player_id):
+		own_team = int(player_economy[player_id].get("team", 1))
+	for raw_team in team_base_hp.keys():
+		var team_id := int(raw_team)
+		if team_id != own_team and int(team_base_hp.get(team_id, 0)) > 0 and not bool(team_eliminated.get(team_id, false)):
+			return team_id
+	return 0
+
+func _team_base_position(team_id: int) -> Vector2:
+	match team_id:
+		1:
+			return Vector2(0.7, 4.0)
+		2:
+			return Vector2(11.3, 4.0)
+		3:
+			return Vector2(6.0, 0.7)
+		4:
+			return Vector2(6.0, 7.3)
+	return Vector2(6.0, 4.0)
+
+func _unit_map_position(unit: Dictionary) -> Vector2:
+	return Vector2(float(unit.get("x", float(unit.get("progress", 0.0)) * 12.0)), float(unit.get("y", float(unit.get("lane", 0.5)) * 8.0)))
+
+func _update_pvp_combat(delta: float) -> void:
+	if team_base_hp.is_empty():
+		return
+	var active_teams := 0
+	for raw_team in team_base_hp.keys():
+		if int(team_base_hp[raw_team]) > 0 and not bool(team_eliminated.get(int(raw_team), false)):
+			active_teams += 1
+	for i in range(friendly_units.size()):
+		var unit: Dictionary = friendly_units[i]
+		if float(unit.get("hp", 0.0)) <= 0.0:
+			continue
+		var owner_id := int(unit.get("owner_id", 0))
+		var own_team := int(unit.get("team", 1))
+		if bool(team_eliminated.get(own_team, false)):
+			continue
+		var target_team := int(unit.get("target_team", 0))
+		if target_team == own_team or not team_base_hp.has(target_team) or bool(team_eliminated.get(target_team, false)):
+			target_team = _first_enemy_team_for(owner_id)
+			unit.target_team = target_team
+		if target_team <= 0:
+			friendly_units[i] = unit
+			continue
+		var position := _unit_map_position(unit)
+		var attack_range := maxf(0.85, float(unit.get("range", 0.1)) * 12.0)
+		unit.cooldown = maxf(0.0, float(unit.get("cooldown", 0.0)) - delta)
+		var target_unit_index := -1
+		var nearest_unit_distance := attack_range
+		for j in range(friendly_units.size()):
+			if i == j:
+				continue
+			var enemy_unit: Dictionary = friendly_units[j]
+			if int(enemy_unit.get("team", own_team)) != target_team or float(enemy_unit.get("hp", 0.0)) <= 0.0:
+				continue
+			var distance := position.distance_to(_unit_map_position(enemy_unit))
+			if distance < nearest_unit_distance:
+				nearest_unit_distance = distance
+				target_unit_index = j
+		if target_unit_index >= 0:
+			if float(unit.cooldown) <= 0.0:
+				var target_unit: Dictionary = friendly_units[target_unit_index]
+				target_unit.hp = float(target_unit.hp) - maxf(1.0, float(unit.damage) - float(target_unit.get("armor", 0)))
+				if float(target_unit.hp) <= 0.0:
+					target_unit.dead = true
+					if player_economy.has(owner_id):
+						var reward_data: Dictionary = player_economy[owner_id]
+						reward_data.cash = float(reward_data.cash) + 20.0
+						player_economy[owner_id] = reward_data
+				friendly_units[target_unit_index] = target_unit
+				unit.cooldown = float(unit.get("rate", 1.0))
+			friendly_units[i] = unit
+			continue
+		var target_structure_index := -1
+		var nearest_structure_distance := attack_range
+		for j in range(structures.size()):
+			var building: Dictionary = structures[j]
+			if int(building.get("team", own_team)) != target_team or not building.get("complete", true):
+				continue
+			var building_pos := Vector2(float(building.cell.x) + 0.5, float(building.cell.y) + 0.5)
+			var distance := position.distance_to(building_pos)
+			if distance < nearest_structure_distance:
+				nearest_structure_distance = distance
+				target_structure_index = j
+		if target_structure_index >= 0:
+			if float(unit.cooldown) <= 0.0:
+				var target_building: Dictionary = structures[target_structure_index]
+				target_building.hp = float(target_building.hp) - maxf(1.0, float(unit.damage))
+				if float(target_building.hp) <= 0.0:
+					if str(target_building.kind) == "mine":
+						var mine_owner := int(target_building.get("owner_id", 0))
+						if player_economy.has(mine_owner):
+							var mine_data: Dictionary = player_economy[mine_owner]
+							mine_data.mine_hp = 0.0
+							player_economy[mine_owner] = mine_data
+					structures.remove_at(target_structure_index)
+				else:
+					structures[target_structure_index] = target_building
+				unit.cooldown = float(unit.get("rate", 1.0))
+			friendly_units[i] = unit
+			continue
+		var base_position := _team_base_position(target_team)
+		var movement_target := base_position
+		if active_teams > 2 and not bool(unit.get("passed_center", false)):
+			movement_target = Vector2(6.0, 4.0)
+			if position.distance_to(movement_target) <= 0.55:
+				unit.passed_center = true
+				movement_target = base_position
+		var speed := maxf(0.02, float(unit.get("speed", 0.08))) * 12.0
+		position = position.move_toward(movement_target, speed * delta)
+		unit.x = position.x
+		unit.y = position.y
+		if position.distance_to(base_position) <= 0.8 and float(unit.cooldown) <= 0.0:
+			team_base_hp[target_team] = maxi(0, int(team_base_hp[target_team]) - int(unit.get("damage", 10)))
+			unit.cooldown = float(unit.get("rate", 1.0))
+			if int(team_base_hp[target_team]) <= 0:
+				team_eliminated[target_team] = true
+		friendly_units[i] = unit
+	var survivors: Array[Dictionary] = []
+	for unit in friendly_units:
+		if float(unit.get("hp", 0.0)) > 0.0 and not bool(unit.get("dead", false)):
+			survivors.append(unit)
+	friendly_units = survivors
+	var remaining := []
+	for raw_team in team_base_hp.keys():
+		if int(team_base_hp[raw_team]) > 0 and not bool(team_eliminated.get(int(raw_team), false)):
+			remaining.append(int(raw_team))
+	if remaining.size() == 1:
+		message_label.text = "TEAM %d WINS • MATCH COMPLETE" % remaining[0]
+		match_config["winner_team"] = remaining[0]
+		team_eliminated[remaining[0]] = false
+
+func _pvp_tower_attack(delta: float) -> void:
+	for building_index in range(structures.size()):
+		var building: Dictionary = structures[building_index]
+		if not building.get("complete", true):
+			continue
+		var weapon_range := float(building.get("weapon_range", BUILDINGS[building.kind].range if BUILDINGS.has(building.kind) else 0.0))
+		var weapon_damage := float(building.get("weapon_damage", BUILDINGS[building.kind].damage if BUILDINGS.has(building.kind) else 0.0))
+		var weapon_rate := float(building.get("weapon_rate", BUILDINGS[building.kind].rate if BUILDINGS.has(building.kind) else 1.0))
+		var can_fire := ["tower", "cannon"].has(str(building.kind)) or str(building.kind) == "wall" and not str(building.get("weapon", "")).is_empty()
+		if not can_fire:
+			continue
+		building.attack_cd = maxf(0.0, float(building.get("attack_cd", 0.0)) - delta)
+		if float(building.attack_cd) > 0.0:
+			structures[building_index] = building
+			continue
+		var own_team := int(building.get("team", 0))
+		var building_position := Vector2(float(building.cell.x) + 0.5, float(building.cell.y) + 0.5)
+		var target_index := -1
+		var nearest := weapon_range * 12.0
+		for i in range(friendly_units.size()):
+			var unit: Dictionary = friendly_units[i]
+			if int(unit.get("team", own_team)) == own_team or float(unit.get("hp", 0.0)) <= 0.0:
+				continue
+			var distance := building_position.distance_to(_unit_map_position(unit))
+			if distance < nearest:
+				nearest = distance
+				target_index = i
+		if target_index >= 0:
+			var target: Dictionary = friendly_units[target_index]
+			target.hp = float(target.hp) - maxf(1.0, weapon_damage - float(target.get("armor", 0)))
+			if float(target.hp) <= 0.0:
+				target.dead = true
+			friendly_units[target_index] = target
+			building.attack_cd = weapon_rate
+		structures[building_index] = building
