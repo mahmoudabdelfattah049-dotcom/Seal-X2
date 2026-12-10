@@ -13,7 +13,7 @@ Independent Godot 4.3 Android game project. The intended play mode is local Wi-F
 - Player movement snapshots, abstract player avatars, body creation/report synchronization and emergency meetings.
 - Meeting timer (45 seconds), emergency-button cooldown (10 seconds), kill unlock (5 seconds), and impostor action cooldown (30 seconds).
 - Anonymous anti-camping signal pulses: after prolonged activity in one sector, the sector is announced without identifying the player.
-- Basic round-end checks for crew or impostor victory.
+- Provisional round-end checks (crew wins when no impostors remain; impostors win when their alive count reaches the crew count). These thresholds are prototype placeholders pending player approval.
 - On-screen movement buttons intended for touch devices, plus automatic display of the host device local IPv4 addresses to simplify hotspot joining.
 
 ## Current limitations / validation
