@@ -189,7 +189,7 @@ func _set_opponent(value: String) -> void:
 	show_options()
 
 func _cycle_difficulty() -> void:
-	var levels := ["Beginner", "Advanced", "Professional", "Legend"]
+	var levels := ["Beginner", "Advanced", "Professional", "Legend", "Impossible"]
 	difficulty = levels[(levels.find(difficulty) + 1) % levels.size()]
 	show_options()
 
