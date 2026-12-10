@@ -14,6 +14,7 @@ const MAX_PLAYERS := 4
 
 var peer: ENetMultiplayerPeer
 var is_host := false
+var room_locked := false
 var lobby_state: Dictionary = {}
 var connected_players: Dictionary = {}
 var last_error := ""
@@ -27,6 +28,7 @@ func host_game(port: int = DEFAULT_PORT, max_players: int = MAX_PLAYERS) -> Erro
 		connection_status_changed.emit(last_error)
 		return result
 	is_host = true
+	room_locked = false
 	multiplayer.multiplayer_peer = peer
 	_connect_host_signals()
 	connected_players = {1: {"id": 1, "name": "Host", "team": 1, "ready": true}}
@@ -84,6 +86,7 @@ func set_lobby_state(state: Dictionary) -> void:
 func broadcast_match_start(config: Dictionary) -> void:
 	if not is_host:
 		return
+	room_locked = true
 	_receive_match_start.rpc(config)
 	match_started.emit(config)
 
@@ -114,6 +117,7 @@ func close_session() -> void:
 	multiplayer.multiplayer_peer = null
 	peer = null
 	is_host = false
+	room_locked = false
 	connected_players.clear()
 	lobby_state.clear()
 
@@ -143,6 +147,10 @@ func _receive_snapshot(snapshot: Dictionary) -> void:
 	match_snapshot_received.emit(snapshot)
 
 func _on_peer_connected(id: int) -> void:
+	if room_locked:
+		if multiplayer.multiplayer_peer != null:
+			multiplayer.multiplayer_peer.disconnect_peer(id)
+		return
 	connected_players[id] = {"id": id, "name": "Player %d" % id, "team": 2, "ready": false}
 	peer_joined.emit(id)
 	connection_status_changed.emit("Player %d connected." % id)
