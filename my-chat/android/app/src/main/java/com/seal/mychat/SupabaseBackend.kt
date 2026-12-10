@@ -131,6 +131,7 @@ object MyChatBackend {
     }
 
     suspend fun ensureAnonymousSession(): String {
+        client.auth.awaitInitialization()
         val existing = client.auth.currentSessionOrNull()
         if (existing != null) {
             return client.auth.currentUserOrNull()?.id ?: error("جلسة الدخول غير مكتملة")
