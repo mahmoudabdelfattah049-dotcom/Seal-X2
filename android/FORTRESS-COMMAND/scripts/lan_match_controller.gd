@@ -335,6 +335,25 @@ func _simulate_ai(delta: float) -> void:
 		workers["-1"] = int(workers.get("-1", 0)) + 1
 		wallets["-1"] = ai_wallet - WORKER_COST
 		return
+	var ai_wall_count := 0
+	var ai_tower_count := 0
+	for building in structures:
+		if int(building.get("team_id", 0)) == 2:
+			if building.kind == "wall":
+				ai_wall_count += 1
+			elif building.kind == "tower":
+				ai_tower_count += 1
+	if ai_wall_count < 3 and ai_wallet >= int(BUILDINGS.wall.cost):
+		var wall_y := 2 + ai_wall_count * 2
+		structures.append({"id":next_entity_id, "kind":"wall", "owner_id":-1, "team_id":2, "cell":Vector2i(6, wall_y), "lane":float(wall_y) / 8.0, "hp":900.0, "max_hp":900.0, "level":1, "complete":true, "build_remaining":0.0})
+		next_entity_id += 1
+		wallets["-1"] = ai_wallet - int(BUILDINGS.wall.cost)
+		return
+	if ai_tower_count < 1 and ai_wallet >= int(BUILDINGS.tower.cost):
+		structures.append({"id":next_entity_id, "kind":"tower", "owner_id":-1, "team_id":2, "cell":Vector2i(8, 4), "lane":0.5, "hp":360.0, "max_hp":360.0, "complete":true, "build_remaining":0.0, "attack_cd":0.0})
+		next_entity_id += 1
+		wallets["-1"] = ai_wallet - int(BUILDINGS.tower.cost)
+		return
 	var unit_key := "recruit"
 	if ai_wallet >= int(UNITS.tank.cost):
 		unit_key = "tank"
