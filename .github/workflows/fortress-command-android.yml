@@ -77,6 +77,19 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOF
 
+      - name: Import and validate Godot project
+        working-directory: android/FORTRESS-COMMAND
+        run: |
+          set -euo pipefail
+          output="$(godot --headless --verbose --editor --path . --quit 2>&1)" || {
+            printf '%s\n' "$output"
+            exit 1
+          }
+          printf '%s\n' "$output"
+          if grep -Eq 'SCRIPT ERROR|ERROR:' <<< "$output"; then
+            exit 1
+          fi
+
       - name: Run multiplayer economy rules tests
         working-directory: android/FORTRESS-COMMAND
         run: |
@@ -96,9 +109,6 @@ jobs:
           run_godot_test tests/multiplayer_rules_test.gd
           run_godot_test tests/test_match_rules.gd
 
-      - name: Import and validate Godot project
-        working-directory: android/FORTRESS-COMMAND
-        run: godot --headless --verbose --editor --path . --quit
 
       - name: Launch game scene headlessly
         working-directory: android/FORTRESS-COMMAND
