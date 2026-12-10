@@ -17,6 +17,7 @@ A 2D, landscape-first Android real-time strategy game prototype built with Godot
   - Archer, Crossbow
   - Scout Car, Battle Tank, Armored Carrier
   - Elite Veteran
+  - Boss Warden and Siege Colossus (expensive late-game units)
 - Select a unit and tap the map to deploy it. Global orders switch deployed units between **Defend** and **Attack**.
 - Enemy waves scale by stage, with a boss encounter every tenth stage.
 - Local ENet host/join connection primitives are present in scripts/network_manager.gd.
