@@ -327,11 +327,11 @@ func _simulate_defenses(delta: float) -> void:
 
 func _simulate_ai(delta: float) -> void:
 	ai_clock += delta
-	if ai_clock < 7.0:
+	if ai_clock < 4.0:
 		return
 	ai_clock = 0.0
 	var ai_wallet := float(wallets.get("-1", 0.0))
-	if bool(mine_alive.get("-1", false)) and int(workers.get("-1", 0)) < 12 and ai_wallet >= WORKER_COST:
+	if bool(mine_alive.get("-1", false)) and int(workers.get("-1", 0)) < 4 and ai_wallet >= WORKER_COST:
 		workers["-1"] = int(workers.get("-1", 0)) + 1
 		wallets["-1"] = ai_wallet - WORKER_COST
 		return
