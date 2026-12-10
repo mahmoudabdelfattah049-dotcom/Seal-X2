@@ -71,7 +71,7 @@ func _draw() -> void:
 		var role: String = unit.get("role", "Melee")
 		var team_id := int(unit.get("team", 1))
 		var color := Color("#8ed0ff") if team_id == 1 else Color("#f18a78") if team_id == 2 else Color("#f3cf75") if team_id == 3 else Color("#82d49b")
-		var radius := min(cell_w, cell_h) * (0.23 if role.contains("Heavy") else 0.16)
+		var radius: float = minf(cell_w, cell_h) * (0.23 if role.contains("Heavy") else 0.16)
 		draw_circle(pos, radius, color)
 		draw_circle(pos, radius, Color("#f5f8fa"), false, 1.5)
 		var hp_ratio := clampf(float(unit.get("hp", 1)) / maxf(1.0, float(unit.get("max_hp", 1))), 0.0, 1.0)
@@ -80,7 +80,7 @@ func _draw() -> void:
 		var enemy: Dictionary = enemies[i]
 		var p := clampf(float(enemy.get("progress", 0.0)), 0.0, 1.0)
 		var pos := Vector2(cell_w * (10.7 - p * 8.8), cell_h * (3.0 + sin(p * 8.0 + i) * 1.2))
-		var radius := min(cell_w, cell_h) * (0.38 if enemy.get("final_boss", false) else 0.29 if enemy.get("boss", false) else 0.16)
+		var radius: float = minf(cell_w, cell_h) * (0.38 if enemy.get("final_boss", false) else 0.29 if enemy.get("boss", false) else 0.16)
 		draw_circle(pos, radius, Color("#e95c53") if not enemy.get("boss", false) else Color("#a944d6"))
 		draw_circle(pos, radius, Color("#ffd7ce"), false, 2.0)
 		var hp_ratio := clampf(float(enemy.get("hp", 1)) / maxf(1.0, float(enemy.get("max_hp", 100.0))), 0.0, 1.0)
