@@ -30,7 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Lock
-import io.github.jan.supabase.gotrue.gotrue
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
@@ -195,9 +195,9 @@ private fun MyChatApp() {
     LaunchedEffect(Unit) {
         messages = localStore.all()
         runCatching {
-            val session = MyChatBackend.client.gotrue.currentSessionOrNull()
+            val session = MyChatBackend.client.auth.currentSessionOrNull()
             if (session != null) {
-                val user = MyChatBackend.client.gotrue.retrieveUserForCurrentSession()
+                val user = MyChatBackend.client.auth.retrieveUserForCurrentSession()
                 profile = runCatching { MyChatBackend.getProfile(user.id) }.getOrNull()
                 if (profile != null) {
                     val consented = MyChatBackend.hasAcceptedRetention(user.id)
