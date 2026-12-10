@@ -80,8 +80,21 @@ jobs:
       - name: Run multiplayer economy rules tests
         working-directory: android/FORTRESS-COMMAND
         run: |
-          godot --headless --path . --script tests/multiplayer_rules_test.gd
-          godot --headless --path . --script tests/test_match_rules.gd
+          set -euo pipefail
+          run_godot_test() {
+            local test_script="$1"
+            local output
+            output="$(timeout 120s godot --headless --path . --script "$test_script" --quit-after 120 2>&1)" || {
+              printf '%s\n' "$output"
+              return 1
+            }
+            printf '%s\n' "$output"
+            if grep -Eq 'SCRIPT ERROR|ERROR:' <<< "$output"; then
+              return 1
+            fi
+          }
+          run_godot_test tests/multiplayer_rules_test.gd
+          run_godot_test tests/test_match_rules.gd
 
       - name: Import and validate Godot project
         working-directory: android/FORTRESS-COMMAND
