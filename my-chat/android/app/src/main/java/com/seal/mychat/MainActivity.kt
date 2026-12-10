@@ -1,6 +1,16 @@
 package com.seal.mychat
 
 import android.os.Bundle
+import android.Manifest
+import io.livekit.android.LiveKit
+import io.livekit.android.events.RoomEvent
+import io.livekit.android.events.collect
+import io.livekit.android.renderer.SurfaceViewRenderer
+import io.livekit.android.room.Room
+import io.livekit.android.room.track.LocalVideoTrack
+import io.livekit.android.room.track.Track
+import io.livekit.android.room.track.VideoTrack
+import androidx.compose.ui.viewinterop.AndroidView
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -81,6 +91,9 @@ private fun MyChatApp() {
     var pins by remember { mutableStateOf<List<MessagePin>>(emptyList()) }
     var readMessageIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var appearanceOpen by remember { mutableStateOf(false) }
+    var callRoom by remember { mutableStateOf<Room?>(null) }
+    var callVideo by remember { mutableStateOf(false) }
+    var pendingCallVideo by remember { mutableStateOf(false) }
     val uiPrefs = remember { context.getSharedPreferences("mychat-ui", 0) }
     var accentColor by remember {
         mutableStateOf(Color(uiPrefs.getInt("accent", 0xFFFF6B91.toInt())))
@@ -90,6 +103,48 @@ private fun MyChatApp() {
     var chatSurface by remember { mutableStateOf(Color(uiPrefs.getInt("chatSurface", 0xFF10121B.toInt()))) }
     val visibleMessages = messages.filter {
         searchQuery.isBlank() || it.body.orEmpty().contains(searchQuery, ignoreCase = true)
+    }
+
+    val callPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val audioGranted = grants[Manifest.permission.RECORD_AUDIO] == true
+        val cameraGranted = !pendingCallVideo || grants[Manifest.permission.CAMERA] == true
+        if (audioGranted && cameraGranted) {
+            scope.launch {
+                busy = true
+                status = "جاري الاتصال..."
+                runCatching {
+                    val credentials = MyChatBackend.getCallToken()
+                    val room = LiveKit.create(context.applicationContext)
+                    room.connect(credentials.serverUrl, credentials.token)
+                    room.localParticipant.setMicrophoneEnabled(true)
+                    if (pendingCallVideo) room.localParticipant.setCameraEnabled(true)
+                    callRoom = room
+                    callVideo = pendingCallVideo
+                    status = "تم الاتصال"
+                }.onFailure {
+                    status = it.message ?: "تعذر بدء المكالمة؛ تحقق من إعداد خدمة الاتصال"
+                }
+                busy = false
+            }
+        } else {
+            status = "يلزم السماح باستخدام الميكروفون" + if (pendingCallVideo) " والكاميرا" else ""
+        }
+    }
+
+    val startCall: (Boolean) -> Unit = { video ->
+        if (callRoom != null) {
+            status = "هناك مكالمة جارية بالفعل"
+        } else {
+            pendingCallVideo = video
+            val permissions = if (video) {
+                arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+            } else {
+                arrayOf(Manifest.permission.RECORD_AUDIO)
+            }
+            callPermissionLauncher.launch(permissions)
+        }
     }
 
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -325,6 +380,8 @@ private fun MyChatApp() {
                             Text("المحادثة", color = Muted)
                             Row {
                                 TextButton(onClick = { appearanceOpen = true }) { Text("المظهر") }
+                                TextButton(onClick = { startCall(false) }, enabled = !busy) { Text("صوت") }
+                                TextButton(onClick = { startCall(true) }, enabled = !busy) { Text("فيديو") }
                                 TextButton(onClick = {
                                 scope.launch {
                                     runCatching {
@@ -528,6 +585,18 @@ private fun MyChatApp() {
                         ) { Text(if (editingMessageId == null) "إرسال" else "حفظ التعديل") }
                     }
                 }
+                callRoom?.let { activeRoom ->
+                    LiveKitCallView(
+                        room = activeRoom,
+                        showVideo = callVideo,
+                        onHangup = {
+                            activeRoom.disconnect()
+                            callRoom = null
+                            callVideo = false
+                            status = "انتهت المكالمة"
+                        }
+                    )
+                }
                 if (appearanceOpen) {
                     AlertDialog(
                         onDismissRequest = { appearanceOpen = false },
@@ -599,5 +668,55 @@ private fun MyChatApp() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LiveKitCallView(
+    room: Room,
+    showVideo: Boolean,
+    onHangup: () -> Unit
+) {
+    val context = LocalContext.current
+    val remoteRenderer = remember(room) { SurfaceViewRenderer(context) }
+    val localRenderer = remember(room) { SurfaceViewRenderer(context) }
+
+    LaunchedEffect(room, showVideo) {
+        if (showVideo) {
+            room.initVideoRenderer(remoteRenderer)
+            room.initVideoRenderer(localRenderer)
+            room.events.collect { event ->
+                if (event is RoomEvent.TrackSubscribed && event.track is VideoTrack) {
+                    event.track.addRenderer(remoteRenderer)
+                }
+            }
+        }
+    }
+
+    DisposableEffect(room) {
+        onDispose {
+            runCatching { remoteRenderer.release() }
+            runCatching { localRenderer.release() }
+        }
+    }
+
+    if (showVideo) {
+        LaunchedEffect(room) {
+            val remoteTrack = room.remoteParticipants.values.firstOrNull()
+                ?.getTrackPublication(Track.Source.CAMERA)?.track as? VideoTrack
+            remoteTrack?.addRenderer(remoteRenderer)
+            val localTrack = room.localParticipant
+                .getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack
+            localTrack?.addRenderer(localRenderer)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AndroidView(factory = { remoteRenderer }, modifier = Modifier.weight(1f).height(150.dp))
+            AndroidView(factory = { localRenderer }, modifier = Modifier.weight(1f).height(150.dp))
+        }
+    } else {
+        Text("مكالمة صوتية جارية", color = Pink)
+    }
+    Button(onClick = onHangup, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E))) {
+        Text("إنهاء المكالمة")
     }
 }
