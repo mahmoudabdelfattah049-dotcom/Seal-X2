@@ -399,6 +399,7 @@ private fun MyChatApp() {
             }
             Column(
                 Modifier.fillMaxSize()
+                    .systemBarsPadding()
                     .imePadding()
                     .background(
                         if (backgroundImagePath.isNullOrBlank()) Color.White else Color.White.copy(alpha = 0.86f)
@@ -725,11 +726,14 @@ private fun MyChatApp() {
                                                 messages = (messages.filterNot { it.id == localMessage.id } + localMessage)
                                                     .sortedBy { it.createdAt }
                                                 draft = ""
+                                                searchQuery = ""
                                                 replyToMessageId = null
                                                 busy = true
+                                                var locallySaved = false
                                                 runCatching {
                                                     withContext(Dispatchers.IO) {
                                                         localStore.save(localMessage, pending = true)
+                                                        locallySaved = true
                                                     }
                                                     MyChatBackend.sendTextMessage(localMessage)
                                                     withContext(Dispatchers.IO) {
@@ -741,7 +745,11 @@ private fun MyChatApp() {
                                                     }
                                                     status = "تم إرسال الرسالة"
                                                 }.onFailure {
-                                                    status = "تعذر الإرسال — الرسالة ظاهرة ومحفوظة للمحاولة مجددًا"
+                                                    status = if (locallySaved) {
+                                                        "تعذر الإرسال؛ الرسالة محفوظة محليًا وستُعاد المحاولة"
+                                                    } else {
+                                                        "الرسالة ظاهرة مؤقتًا، لكن تعذر حفظها على الجهاز"
+                                                    }
                                                 }
                                                 busy = false
                                             }
