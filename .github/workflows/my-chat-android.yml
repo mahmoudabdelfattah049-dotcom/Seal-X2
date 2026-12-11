@@ -69,10 +69,18 @@ jobs:
             adb shell pidof com.seal.mychat
             adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -q "com.seal.mychat"
             ! adb logcat -d -s AndroidRuntime:E | grep -E "FATAL EXCEPTION|Process: com.seal.mychat"
-      - name: Upload APK artifact
+            adb shell screencap -p /sdcard/my-chat-ui.png
+            adb pull /sdcard/my-chat-ui.png my-chat-ui.png
+            adb shell uiautomator dump /sdcard/my-chat-ui.xml
+            adb pull /sdcard/my-chat-ui.xml my-chat-ui.xml
+            grep -q "My Chat" my-chat-ui.xml
+      - name: Upload APK and emulator UI proof
         uses: actions/upload-artifact@v4
         with:
           name: my-chat-debug-apk
-          path: my-chat/android/app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            my-chat/android/app/build/outputs/apk/debug/app-debug.apk
+            my-chat-ui.png
+            my-chat-ui.xml
           if-no-files-found: error
           retention-days: 14
