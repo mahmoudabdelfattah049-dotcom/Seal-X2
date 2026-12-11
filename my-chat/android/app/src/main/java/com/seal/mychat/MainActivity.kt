@@ -667,64 +667,134 @@ private fun MyChatApp() {
                             }
                         }
                         Row(
-                            Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.98f)).padding(horizontal = 6.dp, vertical = 6.dp),
+                            Modifier.fillMaxWidth()
+                                .background(Color.White.copy(alpha = 0.98f))
+                                .padding(horizontal = 6.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             IconButton(
                                 enabled = !busy && editingMessageId == null && !isRecordingVoice,
                                 onClick = { attachmentPicker.launch("*/*") }
-                            ) { Icon(Icons.Rounded.AttachFile, "إرفاق", tint = Muted) }
+                            ) {
+                                Icon(Icons.Rounded.AttachFile, "إرفاق ملف", tint = Color(0xFF53616B))
+                            }
                             OutlinedTextField(
-                                value = draft, onValueChange = { draft = it },
+                                value = draft,
+                                onValueChange = { draft = it },
                                 modifier = Modifier.weight(1f),
-                                placeholder = { Text(if (editingMessageId == null) "اكتب رسالة…" else "تعديل الرسالة", color = Color(0xFF7A858F)) },
+                                placeholder = { Text("اكتب رسالة…", color = Color(0xFF7A858F)) },
                                 maxLines = 4,
                                 shape = RoundedCornerShape(24.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = Color(0xFF18212B), unfocusedTextColor = Color(0xFF18212B),
-                                    focusedBorderColor = Color(0xFF128C7E), unfocusedBorderColor = Color(0xFFB8C1C8),
-                                    cursorColor = Color(0xFF128C7E), focusedContainerColor = Color.White,
+                                    focusedTextColor = Color(0xFF18212B),
+                                    unfocusedTextColor = Color(0xFF18212B),
+                                    focusedBorderColor = Color(0xFF128C7E),
+                                    unfocusedBorderColor = Color(0xFFB8C1C8),
+                                    cursorColor = Color(0xFF128C7E),
+                                    focusedContainerColor = Color.White,
                                     unfocusedContainerColor = Color.White
                                 )
                             )
                             IconButton(
-                                    enabled = !busy,
-                                    onClick = {
-                                        if (!isRecordingVoice) {
-                                            voicePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                            val recorder = voiceRecorder
-                                            val file = voiceFile
-                                            voiceRecorder = null
-                                            isRecordingVoice = false
-                                            runCatching {
-                                                recorder?.stop()
-                                                recorder?.release()
-                                                require(file != null && file.exists() && file.length() > 0) { "التسجيل فارغ" }
-                                                scope.launch {
-                                                    busy = true
-                                                    runCatching {
-                                                        val bytes = withContext(Dispatchers.IO) { file.readBytes() }
-                                                        val senderId = profile?.userId ?: error("الحساب غير جاهز")
-                                                        MyChatBackend.sendAttachment(senderId, "رسالة صوتية.m4a", "audio/mp4", "audio", bytes)
-                                                        localStore.saveAll(MyChatBackend.loadMessages())
-                                                        attachments = MyChatBackend.loadAttachments()
-                                                        messages = localStore.all()
-                                                        file.delete()
-                                                    }.onSuccess { status = "تم إرسال الرسالة الصوتية" }
-                                                        .onFailure { status = it.message ?: "تعذر إرسال الرسالة الصوتية" }
-                                                    busy = false
-                                                }
-                                            }.onFailure {
-                                                runCatching { recorder?.release() }
-                                                file?.delete()
-                                                status = it.message ?: "تعذر إنهاء التسجيل"
+                                enabled = !busy,
+                                onClick = {
+                                    if (!isRecordingVoice) {
+                                        voicePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    } else {
+                                        val recorder = voiceRecorder
+                                        val file = voiceFile
+                                        voiceRecorder = null
+                                        isRecordingVoice = false
+                                        runCatching {
+                                            recorder?.stop()
+                                            recorder?.release()
+                                            require(file != null && file.exists() && file.length() > 0) { "التسجيل فارغ" }
+                                            scope.launch {
+                                                busy = true
+                                                runCatching {
+                                                    val bytes = withContext(Dispatchers.IO) { file.readBytes() }
+                                                    val senderId = profile?.userId ?: error("الحساب غير جاهز")
+                                                    MyChatBackend.sendAttachment(senderId, "رسالة صوتية.m4a", "audio/mp4", "audio", bytes)
+                                                    localStore.saveAll(MyChatBackend.loadMessages())
+                                                    attachments = MyChatBackend.loadAttachments()
+                                                    messages = localStore.all()
+                                                    file.delete()
+                                                }.onSuccess { status = "تم إرسال الرسالة الصوتية" }
+                                                    .onFailure { status = it.message ?: "تعذر إرسال الرسالة الصوتية" }
+                                                busy = false
                                             }
+                                        }.onFailure {
+                                            runCatching { recorder?.release() }
+                                            file?.delete()
+                                            status = it.message ?: "تعذر إنهاء التسجيل"
                                         }
                                     }
-                                ) {
-                                    Icon(
-                                        if (isRecordingVoice) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                                }
+                            ) {
+                                Icon(
+                                    if (isRecordingVoice) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                                    if (isRecordingVoice) "إيقاف وإرسال التسجيل" else "تسجيل رسالة صوتية",
+                                    tint = if (isRecordingVoice) Color(0xFFD64545) else Color(0xFF128C7E)
+                                )
+                            }
+                            IconButton(
+                                enabled = draft.isNotBlank() && !busy,
+                                onClick = {
+                                    val textToSend = draft.trim()
+                                    val editingId = editingMessageId
+                                    if (editingId != null) {
+                                        scope.launch {
+                                            busy = true
+                                            runCatching {
+                                                MyChatBackend.editMessage(editingId, textToSend)
+                                                localStore.saveAll(MyChatBackend.loadMessages())
+                                            }.onSuccess {
+                                                messages = localStore.all()
+                                                draft = ""
+                                                editingMessageId = null
+                                                status = "تم تعديل الرسالة"
+                                            }.onFailure { status = it.message ?: "تعذر تعديل الرسالة" }
+                                            busy = false
+                                        }
+                                    } else {
+                                        val senderId = profile?.userId ?: return@IconButton
+                                        val localMessage = ChatMessage(
+                                            id = UUID.randomUUID().toString(),
+                                            senderId = senderId,
+                                            body = textToSend,
+                                            messageType = "text",
+                                            createdAt = Instant.now().toString(),
+                                            pending = true,
+                                            replyTo = replyToMessageId
+                                        )
+                                        scope.launch {
+                                            busy = true
+                                            localStore.save(localMessage, pending = true)
+                                            messages = localStore.all()
+                                            draft = ""
+                                            replyToMessageId = null
+                                            runCatching {
+                                                MyChatBackend.sendTextMessage(localMessage)
+                                                localStore.markSent(localMessage.id)
+                                                localStore.saveAll(MyChatBackend.loadMessages())
+                                            }.onSuccess {
+                                                messages = localStore.all()
+                                                status = "تم إرسال الرسالة"
+                                            }.onFailure {
+                                                messages = localStore.all()
+                                                status = "تعذر الإرسال؛ الرسالة محفوظة محليًا"
+                                            }
+                                            busy = false
+                                        }
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Rounded.Send, "إرسال الرسالة", tint = Color.White,
+                                    modifier = Modifier.background(Color(0xFF128C7E), RoundedCornerShape(50.dp)).padding(9.dp))
+                            }
+                        }
+                        if (isRecordingVoice) Icons.Rounded.Stop else Icons.Rounded.Mic,
                                         if (isRecordingVoice) "إيقاف وإرسال التسجيل" else "تسجيل رسالة صوتية",
                                         tint = if (isRecordingVoice) Color(0xFFFF6B6B) else accentColor
                                     )
