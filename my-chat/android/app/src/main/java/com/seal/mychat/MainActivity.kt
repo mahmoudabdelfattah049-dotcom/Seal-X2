@@ -29,6 +29,7 @@ import coil.compose.AsyncImage
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -46,6 +47,8 @@ import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Close
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
@@ -129,7 +132,9 @@ private fun MyChatApp() {
     }
     var bubbleRadius by remember { mutableIntStateOf(uiPrefs.getInt("bubbleRadius", 18)) }
     var fontScale by remember { mutableFloatStateOf(uiPrefs.getFloat("fontScale", 1.0f)) }
-    var chatSurface by remember { mutableStateOf(Color(uiPrefs.getInt("chatSurface", 0xFF10121B.toInt()))) }
+    var chatSurface by remember { mutableStateOf(Color(uiPrefs.getInt("chatSurface", Color.White.value.toLong().toInt()))) }
+    var backgroundImagePath by remember { mutableStateOf(uiPrefs.getString("backgroundImagePath", null)) }
+    val messageListState = rememberLazyListState()
     val visibleMessages = messages.filter {
         searchQuery.isBlank() || it.body.orEmpty().contains(searchQuery, ignoreCase = true)
     }
@@ -257,6 +262,24 @@ private fun MyChatApp() {
         }
     }
 
+    val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val target = File(context.filesDir, "chat-wallpaper/background-${System.currentTimeMillis()}.img")
+                    target.parentFile?.mkdirs()
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            target.outputStream().use { output -> input.copyTo(output) }
+                        } ?: error("تعذر قراءة الصورة")
+                    }
+                    backgroundImagePath = target.absolutePath
+                    uiPrefs.edit().putString("backgroundImagePath", target.absolutePath).apply()
+                }.onFailure { status = it.message ?: "تعذر تعيين الخلفية" }
+            }
+        }
+    }
+
     val avatarPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri -> avatarUri = uri }
@@ -264,24 +287,30 @@ private fun MyChatApp() {
     LaunchedEffect(Unit) {
         messages = localStore.all()
         runCatching {
-            val session = MyChatBackend.client.auth.currentSessionOrNull()
-            if (session != null) {
-                val user = MyChatBackend.client.auth.retrieveUserForCurrentSession()
-                profile = runCatching { MyChatBackend.getProfile(user.id) }.getOrNull()
-                if (profile != null) {
-                    stage = 2
-                    accountCodeInput = AccountCodeVault.read(context).orEmpty()
-                    runCatching {
-                        localStore.pending().forEach { pending ->
-                            MyChatBackend.sendTextMessage(pending)
-                            localStore.markSent(pending.id)
-                        }
-                        localStore.saveAll(MyChatBackend.loadMessages())
-                        attachments = MyChatBackend.loadAttachments()
-                    }
-                    messages = localStore.all()
+            MyChatBackend.client.auth.awaitInitialization()
+            var userId = MyChatBackend.client.auth.currentUserOrNull()?.id
+            val savedCode = AccountCodeVault.read(context)
+            if (userId == null && !savedCode.isNullOrBlank()) {
+                userId = MyChatBackend.ensureAnonymousSession()
+                check(MyChatBackend.recoverInvite(savedCode)) {
+                    "تعذر استعادة الحساب بالكود المحفوظ؛ استخدم كود الحساب يدويًا"
                 }
             }
+            if (userId != null) {
+                profile = MyChatBackend.getProfile(userId)
+                stage = 2
+                accountCodeInput = savedCode.orEmpty()
+                localStore.pending().forEach { pending ->
+                    runCatching { MyChatBackend.sendTextMessage(pending); localStore.markSent(pending.id) }
+                }
+                runCatching {
+                    localStore.saveAll(MyChatBackend.loadMessages())
+                    attachments = MyChatBackend.loadAttachments()
+                }
+                messages = localStore.all()
+            }
+        }.onFailure {
+            status = it.message ?: "تعذر استعادة تسجيل الدخول؛ يمكنك إعادة المحاولة"
         }
     }
 
@@ -345,16 +374,30 @@ private fun MyChatApp() {
         }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(
-        background = Ink, surface = Panel, primary = accentColor,
-        onBackground = Color.White, onSurface = Color.White
+    LaunchedEffect(messages.size, stage) {
+        if (stage == 2 && messages.isNotEmpty()) messageListState.animateScrollToItem(messages.lastIndex)
+    }
+
+    MaterialTheme(colorScheme = lightColorScheme(
+        background = Color.White, surface = Color.White, primary = Color(0xFF128C7E),
+        onBackground = Color(0xFF18212B), onSurface = Color(0xFF18212B)
     )) {
         Box(
-            Modifier.fillMaxSize().background(chatSurface),
+            Modifier.fillMaxSize().background(Color.White),
             contentAlignment = Alignment.TopCenter
         ) {
+            if (!backgroundImagePath.isNullOrBlank()) {
+                AsyncImage(
+                    model = File(backgroundImagePath!!),
+                    contentDescription = "خلفية المحادثة",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             Column(
-                Modifier.fillMaxSize().background(Panel),
+                Modifier.fillMaxSize().background(
+                    if (backgroundImagePath.isNullOrBlank()) Color.White else Color.White.copy(alpha = 0.18f)
+                ),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
@@ -456,7 +499,7 @@ private fun MyChatApp() {
                     }
                     else -> {
                         Row(
-                            Modifier.fillMaxWidth().background(Color(0xFF202633)).padding(horizontal = 14.dp, vertical = 10.dp),
+                            Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.96f)).padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -464,8 +507,8 @@ private fun MyChatApp() {
                                 Icon(Icons.Rounded.Favorite, null, tint = accentColor, modifier = Modifier.size(22.dp))
                             }
                             Column(Modifier.weight(1f)) {
-                                Text(profile?.username.orEmpty(), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                                Text("متصل بالمحادثة", color = Color(0xFF8FD3A8), fontSize = 11.sp)
+                                Text(profile?.username.orEmpty(), color = Color(0xFF18212B), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text("محادثة خاصة", color = Color(0xFF128C7E), fontSize = 11.sp)
                             }
                             IconButton(onClick = { accountCodeDialog = true }) { Icon(Icons.Rounded.Key, "كود حسابي", tint = Muted) }
                             IconButton(onClick = { appearanceOpen = true }) { Icon(Icons.Rounded.Palette, "المظهر", tint = Muted) }
@@ -507,6 +550,7 @@ private fun MyChatApp() {
                             }
                         }
                         LazyColumn(
+                            state = messageListState,
                             modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -517,9 +561,9 @@ private fun MyChatApp() {
                                     horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
                                 ) {
                                     Column(
-                                        Modifier.widthIn(max = 320.dp)
+                                        Modifier.widthIn(max = 340.dp).fillMaxWidth(0.86f)
                                             .background(
-                                                if (mine) Color(0xFF075E54) else Color(0xFF303744),
+                                                if (mine) Color(0xFFD9FDD3) else Color(0xFFF1F3F5),
                                                 RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (mine) 18.dp else 5.dp, bottomEnd = if (mine) 5.dp else 18.dp)
                                             ).padding(horizontal = 14.dp, vertical = 10.dp)
                                     ) {
@@ -532,7 +576,7 @@ private fun MyChatApp() {
                                         if (message.deletedAt != null) {
                                             Text("تم حذف الرسالة", color = Muted, fontSize = (15f * fontScale).sp)
                                         } else if (message.messageType == "text" || message.messageType == "system") {
-                                            Text(message.body.orEmpty(), color = Color.White, fontSize = (15f * fontScale).sp)
+                                            Text(message.body.orEmpty(), color = Color(0xFF18212B), fontSize = (16f * fontScale).sp, modifier = Modifier.fillMaxWidth())
                                         } else {
                                             val attachment = attachments.firstOrNull {
                                                 it.messageId == message.id && it.deletedAt == null
@@ -623,7 +667,7 @@ private fun MyChatApp() {
                             }
                         }
                         Row(
-                            Modifier.fillMaxWidth().background(Color(0xFF202633)).padding(horizontal = 8.dp, vertical = 8.dp),
+                            Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.98f)).padding(horizontal = 6.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -634,18 +678,22 @@ private fun MyChatApp() {
                             OutlinedTextField(
                                 value = draft, onValueChange = { draft = it },
                                 modifier = Modifier.weight(1f),
-                                placeholder = { Text(if (editingMessageId == null) "اكتب رسالة…" else "تعديل الرسالة") },
+                                placeholder = { Text(if (editingMessageId == null) "اكتب رسالة…" else "تعديل الرسالة", color = Color(0xFF7A858F)) },
                                 maxLines = 4,
-                                shape = RoundedCornerShape(24.dp)
+                                shape = RoundedCornerShape(24.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color(0xFF18212B), unfocusedTextColor = Color(0xFF18212B),
+                                    focusedBorderColor = Color(0xFF128C7E), unfocusedBorderColor = Color(0xFFB8C1C8),
+                                    cursorColor = Color(0xFF128C7E), focusedContainerColor = Color.White,
+                                    unfocusedContainerColor = Color.White
+                                )
                             )
-                            if (draft.isBlank() && editingMessageId == null) {
-                                IconButton(
+                            IconButton(
                                     enabled = !busy,
                                     onClick = {
                                         if (!isRecordingVoice) {
                                             voicePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                        } else {
-                                            val recorder = voiceRecorder
+                            val recorder = voiceRecorder
                                             val file = voiceFile
                                             voiceRecorder = null
                                             isRecordingVoice = false
@@ -734,7 +782,6 @@ private fun MyChatApp() {
                                         }
                                     }
                                 ) { Icon(Icons.Rounded.Send, "إرسال", tint = accentColor) }
-                            }
                         }
                         if (isRecordingVoice) {
                             Text("● جاري تسجيل رسالة صوتية — اضغط زر الإيقاف لإرسالها", color = Color(0xFFFF7777), fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
@@ -818,11 +865,23 @@ private fun MyChatApp() {
                                         ) {}
                                     }
                                 }
-                                Text("لون خلفية المحادثة")
+                                Text("الخلفية الافتراضية: بيضاء")
+                                OutlinedButton(onClick = { wallpaperPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+                                    Icon(Icons.Rounded.Image, null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("اختيار صورة من الجهاز")
+                                }
+                                if (!backgroundImagePath.isNullOrBlank()) {
+                                    TextButton(onClick = {
+                                        backgroundImagePath = null
+                                        uiPrefs.edit().remove("backgroundImagePath").apply()
+                                    }) { Icon(Icons.Rounded.Close, null); Text("إزالة الصورة والعودة للأبيض") }
+                                }
+                                Text("لون خلفية احتياطي")
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     listOf(
-                                        Color(0xFF10121B), Color(0xFF172333),
-                                        Color(0xFF24202E), Color(0xFF182A25)
+                                        Color.White, Color(0xFFF4F7F8),
+                                        Color(0xFFFFF8F0), Color(0xFFF0F5FF)
                                     ).forEach { tone ->
                                         Button(
                                             onClick = {
@@ -861,7 +920,7 @@ private fun MyChatApp() {
                     )
                 }
                 if (status.isNotBlank()) {
-                    Text(status, color = Muted, textAlign = TextAlign.Center, fontSize = 12.sp)
+                    Text(status, color = Color(0xFF59656F), textAlign = TextAlign.Center, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.94f)).padding(vertical = 3.dp))
                 }
             }
         }
