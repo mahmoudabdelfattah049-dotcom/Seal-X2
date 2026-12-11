@@ -93,23 +93,27 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 701)
         }
         MyChatBackend.initialize(applicationContext)
-        setContent { MyChatApp() }
+        setContent { MyChatApp(previewMode = BuildConfig.DEBUG && intent.getBooleanExtra("mychat_ui_preview", false)) }
     }
 }
 
 @Composable
-private fun MyChatApp() {
+private fun MyChatApp(previewMode: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val localStore = remember { LocalMessageStore(context) }
     var code by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var avatarUri by remember { mutableStateOf<android.net.Uri?>(null) }
-    var stage by remember { mutableIntStateOf(0) }
+    var stage by remember { mutableIntStateOf(if (previewMode) 2 else 0) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
-    var profile by remember { mutableStateOf<ChatProfile?>(null) }
-    var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var profile by remember { mutableStateOf(if (previewMode) ChatProfile("preview-local-user", 1, "Mahmoud") else null) }
+    var messages by remember { mutableStateOf(if (previewMode) listOf(
+        ChatMessage("preview-1", "preview-peer", "أهلًا! دي معاينة لشكل الرسائل الواردة في المحادثة.", "text", "2026-12-11T09:10:00Z"),
+        ChatMessage("preview-2", "preview-local-user", "تمام، شكل الفقاعات واضح والكتابة مقروءة.", "text", "2026-12-11T09:11:00Z"),
+        ChatMessage("preview-3", "preview-peer", "وتقدر تختار صورة خلفية من إعدادات المحادثة.", "text", "2026-12-11T09:12:00Z")
+    ) else emptyList()) }
     var attachments by remember { mutableStateOf<List<ChatAttachment>>(emptyList()) }
     var downloadPayload by remember { mutableStateOf<ByteArray?>(null) }
     var draft by remember { mutableStateOf("") }
@@ -288,6 +292,7 @@ private fun MyChatApp() {
     ) { uri -> avatarUri = uri }
 
     LaunchedEffect(Unit) {
+        if (previewMode) return@LaunchedEffect
         messages = localStore.all()
         runCatching {
             MyChatBackend.client.auth.awaitInitialization()
@@ -318,6 +323,7 @@ private fun MyChatApp() {
     }
 
     LaunchedEffect(stage, profile?.userId) {
+        if (previewMode) return@LaunchedEffect
         val userId = profile?.userId ?: return@LaunchedEffect
         if (stage == 2) {
             runCatching {
@@ -332,6 +338,7 @@ private fun MyChatApp() {
     }
 
     LaunchedEffect(messages, stage, profile?.userId) {
+        if (previewMode) return@LaunchedEffect
         val userId = profile?.userId ?: return@LaunchedEffect
         if (stage == 2) {
             messages.filter { it.senderId != userId && it.deletedAt == null }.forEach { message ->
@@ -341,6 +348,7 @@ private fun MyChatApp() {
     }
 
     LaunchedEffect(stage, profile?.userId) {
+        if (previewMode) return@LaunchedEffect
         if (stage == 2) {
             val userId = profile?.userId ?: return@LaunchedEffect
             val channel = MyChatBackend.client.realtime.channel("my-chat-live") {}
