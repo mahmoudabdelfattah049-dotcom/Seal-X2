@@ -27,7 +27,7 @@ A private two-person Android messenger being developed in this folder. It is iso
 - Full theme customization (wallpaper and additional controls).
 - Inline video/audio playback and an integrated document viewer. Non-image attachments can be downloaded to the device and opened with a compatible app.
 - Device-loss recovery for anonymous sessions.
-- Final Android build, device tests, and release APK.
+- Physical-device testing and full two-account end-to-end validation, including real Supabase image/file upload, remote preview, and download. The debug APK build and Android 35 emulator launch smoke test passed; this does not yet verify the full media flow.
 
 ## Setup notes
 - To enable calls, configure `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` as Supabase Edge Function secrets. Never put the API secret in Android or GitHub source. The deployed `my-chat-call-token` function checks that exactly two registered profiles and both consent records exist before minting a short-lived token.
