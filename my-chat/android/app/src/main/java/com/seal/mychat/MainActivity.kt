@@ -567,7 +567,7 @@ private fun MyChatApp(previewMode: Boolean = false) {
                         LazyColumn(
                             state = messageListState,
                             modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom)
                         ) {
                             items(visibleMessages, key = { it.id }) { message ->
                                 val mine = message.senderId == profile?.userId
@@ -615,7 +615,7 @@ private fun MyChatApp(previewMode: Boolean = false) {
                                             horizontalArrangement = Arrangement.End
                                         ) {
                                             Text(
-                                                message.createdAt.take(16).replace('T', ' '),
+                                                message.createdAt.substringAfter('T').take(5),
                                                 color = Color(0xFF77818A),
                                                 fontSize = 9.sp
                                             )
