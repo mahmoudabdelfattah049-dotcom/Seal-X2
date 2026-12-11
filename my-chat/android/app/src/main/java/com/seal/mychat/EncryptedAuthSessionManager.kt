@@ -35,16 +35,21 @@ class EncryptedAuthSessionManager(context: Context) : SessionManager {
     }
 
     override suspend fun loadSession(): UserSession {
-        val stored = preferences.getString(KEY_SESSION, null) ?: throw NoSessionFoundException()
+        val stored = runCatching { preferences.getString(KEY_SESSION, null) }
+            .getOrElse {
+                // A damaged/rotated Keystore entry must not trap the app on the login screen.
+                runCatching { preferences.edit().clear().commit() }
+                throw NoSessionFoundException()
+            } ?: throw NoSessionFoundException()
         return runCatching { json.decodeFromString<UserSession>(stored) }
             .getOrElse {
-                preferences.edit().remove(KEY_SESSION).commit()
+                runCatching { preferences.edit().remove(KEY_SESSION).commit() }
                 throw NoSessionFoundException()
             }
     }
 
     override suspend fun deleteSession() {
-        preferences.edit().remove(KEY_SESSION).commit()
+        runCatching { preferences.edit().remove(KEY_SESSION).commit() }
     }
 
     private companion object {
