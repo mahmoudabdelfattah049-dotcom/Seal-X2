@@ -59,7 +59,9 @@ create table if not exists mychat_private.mc_recovery_attempts (
 );
 revoke all on mychat_private.mc_recovery_attempts from public, anon, authenticated;
 
-create or replace function public.mc_recover_invite(p_code text)
+grant usage on schema mychat_private to authenticated;
+
+create or replace function mychat_private.mc_recover_invite(p_code text)
 returns boolean
 language plpgsql
 security definer
@@ -112,6 +114,15 @@ begin
   return true;
 end;
 $$;
+revoke all on function mychat_private.mc_recover_invite(text) from public, anon;
+grant execute on function mychat_private.mc_recover_invite(text) to authenticated;
+
+create or replace function public.mc_recover_invite(p_code text)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $ select mychat_private.mc_recover_invite(p_code); $;
 revoke all on function public.mc_recover_invite(text) from public, anon;
 grant execute on function public.mc_recover_invite(text) to authenticated;
 
