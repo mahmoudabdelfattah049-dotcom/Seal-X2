@@ -12,8 +12,8 @@ android {
         applicationId = "com.seal.mychat"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.1.9"
+        versionCode = 11
+        versionName = "0.1.10"
         buildConfigField("String", "SUPABASE_URL", "\"https://glhsbvgzthsmxxguefxu.supabase.co\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"sb_publishable_2BJmBVumRl6RRz1Ag9FLag_aeIFX3p8\"")
     }
