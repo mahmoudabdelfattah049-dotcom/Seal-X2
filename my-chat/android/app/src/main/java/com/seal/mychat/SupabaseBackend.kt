@@ -1,6 +1,8 @@
 package com.seal.mychat
 
 import com.seal.mychat.BuildConfig
+import io.github.jan.supabase.SupabaseClient
+import android.content.Context
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
@@ -128,15 +130,27 @@ data class ChatProfile(
 )
 
 object MyChatBackend {
-    val client = createSupabaseClient(
-        supabaseUrl = BuildConfig.SUPABASE_URL,
-        supabaseKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
-    ) {
-        install(Auth)
-        install(Functions)
-        install(Postgrest)
-        install(Storage)
-        install(Realtime)
+    lateinit var client: SupabaseClient
+        private set
+
+    fun initialize(context: Context) {
+        if (::client.isInitialized) return
+        client = createSupabaseClient(
+            supabaseUrl = BuildConfig.SUPABASE_URL,
+            supabaseKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
+        ) {
+            install(Auth) {
+                sessionManager = EncryptedAuthSessionManager(context.applicationContext)
+                autoLoadFromStorage = true
+                autoSaveToStorage = true
+                alwaysAutoRefresh = true
+                enableLifecycleCallbacks = true
+            }
+            install(Functions)
+            install(Postgrest)
+            install(Storage)
+            install(Realtime)
+        }
     }
 
     suspend fun ensureAnonymousSession(): String {
