@@ -58,21 +58,13 @@ import kotlinx.coroutines.flow.merge
 import java.io.File
 import java.time.Instant
 import java.util.UUID
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 
 private val Ink = Color(0xFF10121B)
 private val Panel = Color(0xFF1B1E2B)
 private val Pink = Color(0xFFFF6B91)
 private val Muted = Color(0xFF9CA3B8)
-
-private val RetentionPolicyText = """
-DATA AND PRIVACY NOTICE
-
-This is a two-person messaging service. Messages and uploaded files are transmitted to and stored by the service provider on its Supabase backend. Original message content and earlier versions may remain in protected server records after a message is edited or removed from the chat screen. Uploaded media may also remain in protected storage. A device-local cache may retain recently synchronized chat content for offline access.
-
-Both participants must agree before chat access is enabled. The service is not currently protected by audited end-to-end encryption; do not send information that requires that level of confidentiality.
-
-Access is restricted by account authentication and database policies. No security measure can guarantee absolute protection. You may decline this policy and refrain from using the chat. Contact the app operator to ask about account access or privacy concerns.
-""".trimIndent()
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -103,7 +95,8 @@ private fun MyChatApp() {
     var attachments by remember { mutableStateOf<List<ChatAttachment>>(emptyList()) }
     var downloadPayload by remember { mutableStateOf<ByteArray?>(null) }
     var draft by remember { mutableStateOf("") }
-    var consentChecked by remember { mutableStateOf(false) }
+    var accountCodeDialog by remember { mutableStateOf(false) }
+    var accountCodeInput by remember { mutableStateOf("") }
     var editingMessageId by remember { mutableStateOf<String?>(null) }
     var replyToMessageId by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
@@ -244,19 +237,17 @@ private fun MyChatApp() {
                 val user = MyChatBackend.client.auth.retrieveUserForCurrentSession()
                 profile = runCatching { MyChatBackend.getProfile(user.id) }.getOrNull()
                 if (profile != null) {
-                    val consented = MyChatBackend.hasAcceptedRetention(user.id)
-                    stage = if (consented) 2 else 3
-                    if (consented) {
-                        runCatching {
-                            localStore.pending().forEach { pending ->
-                                MyChatBackend.sendTextMessage(pending)
-                                localStore.markSent(pending.id)
-                            }
-                            localStore.saveAll(MyChatBackend.loadMessages())
-                            attachments = MyChatBackend.loadAttachments()
+                    stage = 2
+                    accountCodeInput = AccountCodeVault.read(context).orEmpty()
+                    runCatching {
+                        localStore.pending().forEach { pending ->
+                            MyChatBackend.sendTextMessage(pending)
+                            localStore.markSent(pending.id)
                         }
-                        messages = localStore.all()
+                        localStore.saveAll(MyChatBackend.loadMessages())
+                        attachments = MyChatBackend.loadAttachments()
                     }
+                    messages = localStore.all()
                 }
             }
         }
@@ -357,9 +348,22 @@ private fun MyChatApp() {
                                 scope.launch {
                                     busy = true
                                     status = "جاري تجهيز الحساب..."
-                                    runCatching { MyChatBackend.ensureAnonymousSession() }
-                                        .onSuccess { stage = 1; status = "أنشئ ملفك الشخصي" }
-                                        .onFailure { status = it.message ?: "تعذر الاتصال" }
+                                    runCatching {
+                                        val userId = MyChatBackend.ensureAnonymousSession()
+                                        val recovered = MyChatBackend.recoverInvite(code)
+                                        if (recovered) {
+                                            profile = MyChatBackend.getProfile(userId)
+                                            AccountCodeVault.save(context, code)
+                                            stage = 2
+                                            localStore.saveAll(MyChatBackend.loadMessages())
+                                            attachments = MyChatBackend.loadAttachments()
+                                            messages = localStore.all()
+                                            status = "مرحبًا بعودتك ${profile?.username.orEmpty()}"
+                                        } else {
+                                            stage = 1
+                                            status = "أنشئ ملفك الشخصي"
+                                        }
+                                    }.onFailure { status = it.message ?: "تعذر الاتصال" }
                                     busy = false
                                 }
                             },
@@ -401,7 +405,13 @@ private fun MyChatApp() {
                                         MyChatBackend.getProfile(userId)
                                     }.onSuccess {
                                         profile = it
-                                        stage = 3
+                                        AccountCodeVault.save(context, code)
+                                        stage = 2
+                                        runCatching {
+                                            localStore.saveAll(MyChatBackend.loadMessages())
+                                            attachments = MyChatBackend.loadAttachments()
+                                            messages = localStore.all()
+                                        }
                                         status = "تم إنشاء الحساب"
                                     }.onFailure {
                                         status = it.message ?: "تعذر إنشاء الحساب"
@@ -412,44 +422,12 @@ private fun MyChatApp() {
                             modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)
                         ) { Text(if (busy) "جاري الإنشاء..." else "إنشاء الحساب") }
                     }
-                    3 -> {
-                        Text("إعداد الخصوصية", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            RetentionPolicyText,
-                            color = Muted, textAlign = TextAlign.Start
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = consentChecked, onCheckedChange = { consentChecked = it })
-                            Text("I have read and agree to this data and privacy notice.")
-                        }
-                        Button(
-                            enabled = consentChecked && !busy && profile != null,
-                            onClick = {
-                                val userId = profile?.userId ?: return@Button
-                                scope.launch {
-                                    busy = true
-                                    runCatching {
-                                        MyChatBackend.acceptRetention(userId)
-                                        runCatching { MyChatBackend.loadMessages() }
-                                            .onSuccess { localStore.saveAll(it) }
-                                    }.onSuccess {
-                                        stage = 2
-                                        messages = localStore.all()
-                                        status = "تم حفظ إعداد الخصوصية"
-                                    }.onFailure {
-                                        status = it.message ?: "تعذر حفظ الإعداد"
-                                    }
-                                    busy = false
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (busy) "جارٍ الحفظ..." else "موافق ومتابعة") }
-                    }
                     else -> {
                         Text("أهلًا ${profile?.username.orEmpty()}", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("المحادثة", color = Muted)
                             Row {
+                                TextButton(onClick = { accountCodeDialog = true }) { Text("كود حسابي") }
                                 TextButton(onClick = { appearanceOpen = true }) { Text("المظهر") }
                                 TextButton(onClick = { startCall(false) }, enabled = !busy) { Text("صوت") }
                                 TextButton(onClick = { startCall(true) }, enabled = !busy) { Text("فيديو") }
@@ -685,6 +663,41 @@ private fun MyChatApp() {
                             callRoom = null
                             callVideo = false
                             status = "انتهت المكالمة"
+                        }
+                    )
+                }
+                if (accountCodeDialog) {
+                    AlertDialog(
+                        onDismissRequest = { accountCodeDialog = false },
+                        title = { Text("كود حسابك") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val savedCode = AccountCodeVault.read(context)
+                                if (savedCode != null) {
+                                    Text("احتفظ بهذا الكود؛ يمكنك استخدامه لاستعادة حسابك على هاتف آخر.")
+                                    Text(savedCode, color = Pink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                } else {
+                                    Text("أدخل كود الدعوة الأصلي لحفظه على هذا الهاتف. ستحتاج إليه عند الانتقال لهاتف آخر.")
+                                    OutlinedTextField(
+                                        value = accountCodeInput,
+                                        onValueChange = { accountCodeInput = it.filter(Char::isDigit).take(12) },
+                                        label = { Text("كود الدخول المكوّن من 12 رقمًا") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        singleLine = true
+                                    )
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                if (AccountCodeVault.read(context) == null && accountCodeInput.length == 12) {
+                                    AccountCodeVault.save(context, accountCodeInput)
+                                }
+                                accountCodeDialog = false
+                            }) { Text(if (AccountCodeVault.read(context) == null) "حفظ" else "تم") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { accountCodeDialog = false }) { Text("إغلاق") }
                         }
                     )
                 }
@@ -941,4 +954,27 @@ private fun LiveKitCallView(
     Button(onClick = onHangup, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E))) {
         Text("إنهاء المكالمة")
     }
+}
+
+
+private object AccountCodeVault {
+    private const val PREFS = "mychat-secure-account"
+    private const val KEY = "invite_code"
+
+    private fun prefs(context: android.content.Context) =
+        EncryptedSharedPreferences.create(
+            context,
+            PREFS,
+            MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+
+    fun save(context: android.content.Context, code: String) {
+        require(code.matches(Regex("[0-9]{12}"))) { "كود الحساب غير صالح" }
+        prefs(context).edit().putString(KEY, code).apply()
+    }
+
+    fun read(context: android.content.Context): String? =
+        runCatching { prefs(context).getString(KEY, null) }.getOrNull()
 }
