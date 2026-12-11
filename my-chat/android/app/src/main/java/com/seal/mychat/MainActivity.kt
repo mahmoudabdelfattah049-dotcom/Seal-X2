@@ -1164,13 +1164,17 @@ private fun LiveKitCallView(
 
 
 private object AccountCodeVault {
-    private const val PREFS = "mychat-secure-account"
+    private const val PREFS = "mychat-account-vault-v2"
+    private const val LEGACY_PREFS = "mychat-secure-account"
     private const val KEY = "invite_code"
 
     private fun prefs(context: android.content.Context) =
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+
+    private fun legacyPrefs(context: android.content.Context) =
         EncryptedSharedPreferences.create(
             context,
-            PREFS,
+            LEGACY_PREFS,
             MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
@@ -1178,11 +1182,25 @@ private object AccountCodeVault {
 
     fun save(context: android.content.Context, code: String) {
         require(code.matches(Regex("[0-9]{12}"))) { "كود الحساب غير صالح" }
-        val saved = prefs(context).edit().putString(KEY, code).commit()
+        val encrypted = LocalMessageCrypto.encrypt(code)
+            ?: error("تعذر تشفير كود الحساب")
+        val saved = prefs(context).edit().putString(KEY, encrypted).commit()
         check(saved && read(context) == code) { "تعذر حفظ كود الحساب على هذا الجهاز" }
     }
 
-    fun read(context: android.content.Context): String? =
-        runCatching { prefs(context).getString(KEY, null) }
-            .getOrElse { throw IllegalStateException("تعذر قراءة بيانات تسجيل الدخول المحفوظة", it) }
+    fun read(context: android.content.Context): String? {
+        val current = prefs(context).getString(KEY, null)
+        if (!current.isNullOrBlank()) {
+            return LocalMessageCrypto.decrypt(current)
+                ?.takeIf { it.matches(Regex("[0-9]{12}")) }
+                ?: error("بيانات استعادة الحساب المحفوظة غير صالحة")
+        }
+        // Migrate codes saved by earlier app versions without exposing them in plaintext.
+        val legacy = runCatching { legacyPrefs(context).getString(KEY, null) }.getOrNull()
+        if (!legacy.isNullOrBlank()) {
+            save(context, legacy)
+            return legacy
+        }
+        return null
+    }
 }
