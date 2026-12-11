@@ -69,11 +69,15 @@ jobs:
             adb shell pidof com.seal.mychat
             adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -q "com.seal.mychat"
             ! adb logcat -d -s AndroidRuntime:E | grep -E "FATAL EXCEPTION|Process: com.seal.mychat"
+            adb shell am force-stop com.seal.mychat
+            adb shell am start -W -n com.seal.mychat/.MainActivity --ez mychat_ui_preview true
+            sleep 5
+            adb shell pidof com.seal.mychat
             adb shell screencap -p /sdcard/my-chat-ui.png
             adb pull /sdcard/my-chat-ui.png my-chat-ui.png
             adb shell uiautomator dump /sdcard/my-chat-ui.xml
             adb pull /sdcard/my-chat-ui.xml my-chat-ui.xml
-            grep -q "My Chat" my-chat-ui.xml
+            grep -q "أهلًا" my-chat-ui.xml
       - name: Upload APK and emulator UI proof
         uses: actions/upload-artifact@v4
         with:
