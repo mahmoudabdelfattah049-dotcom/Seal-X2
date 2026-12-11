@@ -41,6 +41,11 @@ import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Palette
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
@@ -462,22 +467,19 @@ private fun MyChatApp() {
                                 Text(profile?.username.orEmpty(), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                                 Text("متصل بالمحادثة", color = Color(0xFF8FD3A8), fontSize = 11.sp)
                             }
-                            Row {
-                                TextButton(onClick = { accountCodeDialog = true }) { Text("كود حسابي") }
-                                TextButton(onClick = { appearanceOpen = true }) { Text("المظهر") }
-                                TextButton(onClick = { startCall(false) }, enabled = !busy) { Text("صوت") }
-                                TextButton(onClick = { startCall(true) }, enabled = !busy) { Text("فيديو") }
-                                TextButton(onClick = {
+                            IconButton(onClick = { accountCodeDialog = true }) { Icon(Icons.Rounded.Key, "كود حسابي", tint = Muted) }
+                            IconButton(onClick = { appearanceOpen = true }) { Icon(Icons.Rounded.Palette, "المظهر", tint = Muted) }
+                            IconButton(onClick = { startCall(false) }, enabled = !busy) { Icon(Icons.Rounded.Call, "مكالمة صوتية", tint = Muted) }
+                            IconButton(onClick = { startCall(true) }, enabled = !busy) { Icon(Icons.Rounded.Videocam, "مكالمة فيديو", tint = Muted) }
+                            IconButton(onClick = {
                                 scope.launch {
                                     runCatching {
                                         localStore.pending().forEach { pending ->
                                             MyChatBackend.sendTextMessage(pending)
                                             localStore.markSent(pending.id)
                                         }
-                                        val remoteMessages = MyChatBackend.loadMessages()
-                                        val remoteAttachments = MyChatBackend.loadAttachments()
-                                        localStore.saveAll(remoteMessages)
-                                        attachments = remoteAttachments
+                                        localStore.saveAll(MyChatBackend.loadMessages())
+                                        attachments = MyChatBackend.loadAttachments()
                                     }.onSuccess {
                                         messages = localStore.all()
                                         status = "تم تحديث المحادثة"
@@ -486,8 +488,7 @@ private fun MyChatApp() {
                                         status = "تعذر الاتصال؛ حاول التحديث مرة أخرى"
                                     }
                                 }
-                                }) { Text("تحديث") }
-                            }
+                            }) { Icon(Icons.Rounded.Refresh, "تحديث", tint = Muted) }
                         }
                         if (searchQuery.isNotBlank()) {
                             OutlinedTextField(
@@ -945,6 +946,13 @@ private fun AttachmentMessageView(
     var imageDecodeFailed by remember(attachment.id) { mutableStateOf(false) }
     var retryKey by remember(attachment.id) { mutableIntStateOf(0) }
 
+    val audioScope = rememberCoroutineScope()
+    var audioPlayer by remember(attachment.id) { mutableStateOf<MediaPlayer?>(null) }
+    var audioPlaying by remember(attachment.id) { mutableStateOf(false) }
+    DisposableEffect(attachment.id) {
+        onDispose { runCatching { audioPlayer?.release() }; audioPlayer = null }
+    }
+
     if (attachment.mimeType.startsWith("image/")) {
         LaunchedEffect(attachment.id, retryKey) {
             loading = true
@@ -982,6 +990,48 @@ private fun AttachmentMessageView(
             }
         }
         TextButton(onClick = onDownload) { Text("حفظ الصورة") }
+    } else if (attachment.mimeType.startsWith("audio/")) {
+        Row(
+            Modifier.fillMaxWidth().background(Color(0x33202030), RoundedCornerShape(14.dp)).padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            IconButton(onClick = {
+                if (audioPlaying) {
+                    runCatching { audioPlayer?.pause() }
+                    audioPlaying = false
+                } else {
+                    audioScope.launch {
+                        runCatching {
+                            val bytes = cachedAttachmentBytes(context, attachment)
+                            val audioFile = File(context.cacheDir, "play-${attachment.id}.m4a")
+                            withContext(Dispatchers.IO) { audioFile.writeBytes(bytes) }
+                            runCatching { audioPlayer?.release() }
+                            audioPlayer = MediaPlayer().apply {
+                                setDataSource(audioFile.absolutePath)
+                                setOnCompletionListener {
+                                    audioPlaying = false
+                                    runCatching { it.seekTo(0) }
+                                }
+                                prepare()
+                                start()
+                            }
+                            audioPlaying = true
+                        }.onFailure { loadError = it.message ?: "تعذر تشغيل الرسالة الصوتية" }
+                    }
+                }
+            }) {
+                Icon(if (audioPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    if (audioPlaying) "إيقاف مؤقت" else "تشغيل الرسالة الصوتية",
+                    tint = Pink, modifier = Modifier.size(30.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text("رسالة صوتية", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text(fileName, color = Muted, fontSize = 11.sp)
+                if (loadError != null) Text(loadError!!, color = Color(0xFFFF8A8A), fontSize = 10.sp)
+            }
+            TextButton(onClick = onDownload) { Text("تنزيل", color = Pink) }
+        }
     } else {
         Column(
             Modifier.fillMaxWidth()
