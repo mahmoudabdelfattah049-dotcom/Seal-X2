@@ -1,6 +1,8 @@
 package com.seal.mychat
 
 import android.os.Bundle
+import android.media.MediaRecorder
+import android.media.MediaPlayer
 import android.os.Build
 import android.content.pm.PackageManager
 import androidx.core.app.NotificationManagerCompat
@@ -33,6 +35,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Pause
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
@@ -96,6 +104,9 @@ private fun MyChatApp() {
     var downloadPayload by remember { mutableStateOf<ByteArray?>(null) }
     var draft by remember { mutableStateOf("") }
     var accountCodeDialog by remember { mutableStateOf(false) }
+    var voiceRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var voiceFile by remember { mutableStateOf<File?>(null) }
+    var isRecordingVoice by remember { mutableStateOf(false) }
     var accountCodeInput by remember { mutableStateOf("") }
     var editingMessageId by remember { mutableStateOf<String?>(null) }
     var replyToMessageId by remember { mutableStateOf<String?>(null) }
@@ -116,6 +127,22 @@ private fun MyChatApp() {
     var chatSurface by remember { mutableStateOf(Color(uiPrefs.getInt("chatSurface", 0xFF10121B.toInt()))) }
     val visibleMessages = messages.filter {
         searchQuery.isBlank() || it.body.orEmpty().contains(searchQuery, ignoreCase = true)
+    }
+
+    val voicePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            runCatching {
+                val (recorder, file) = beginVoiceRecording(context)
+                voiceRecorder = recorder
+                voiceFile = file
+                isRecordingVoice = true
+                status = "جاري تسجيل الرسالة الصوتية… اضغط إيقاف عند الانتهاء"
+            }.onFailure { status = it.message ?: "تعذر بدء التسجيل" }
+        } else {
+            status = "اسمح باستخدام الميكروفون لتسجيل رسالة صوتية"
+        }
     }
 
     val callPermissionLauncher = rememberLauncherForActivityResult(
@@ -318,18 +345,18 @@ private fun MyChatApp() {
         onBackground = Color.White, onSurface = Color.White
     )) {
         Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(chatSurface.copy(alpha = 0.94f), chatSurface, chatSurface.copy(alpha = 0.88f)))
-            ).padding(22.dp),
-            contentAlignment = Alignment.Center
+            Modifier.fillMaxSize().background(chatSurface),
+            contentAlignment = Alignment.TopCenter
         ) {
             Column(
-                Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(28.dp)).padding(24.dp),
+                Modifier.fillMaxSize().background(Panel),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
-                Icon(Icons.Rounded.Favorite, null, tint = Pink, modifier = Modifier.size(42.dp))
-                Text("My Chat", fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                if (stage != 2) {
+                    Icon(Icons.Rounded.Favorite, null, tint = Pink, modifier = Modifier.padding(top = 36.dp).size(38.dp))
+                    Text("My Chat", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 18.dp))
+                }
                 when (stage) {
                     0 -> {
                         Text("محادثتكما في مكان واحد", color = Muted)
@@ -423,9 +450,18 @@ private fun MyChatApp() {
                         ) { Text(if (busy) "جاري الإنشاء..." else "إنشاء الحساب") }
                     }
                     else -> {
-                        Text("أهلًا ${profile?.username.orEmpty()}", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("المحادثة", color = Muted)
+                        Row(
+                            Modifier.fillMaxWidth().background(Color(0xFF202633)).padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(Modifier.size(42.dp).background(accentColor.copy(alpha = 0.18f), RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Favorite, null, tint = accentColor, modifier = Modifier.size(22.dp))
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(profile?.username.orEmpty(), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                                Text("متصل بالمحادثة", color = Color(0xFF8FD3A8), fontSize = 11.sp)
+                            }
                             Row {
                                 TextButton(onClick = { accountCodeDialog = true }) { Text("كود حسابي") }
                                 TextButton(onClick = { appearanceOpen = true }) { Text("المظهر") }
@@ -453,13 +489,15 @@ private fun MyChatApp() {
                                 }) { Text("تحديث") }
                             }
                         }
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            label = { Text("بحث في المحادثة") }
-                        )
+                        if (searchQuery.isNotBlank()) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                                singleLine = true,
+                                label = { Text("بحث في المحادثة") }
+                            )
+                        }
                         if (replyToMessageId != null) {
                             val replied = messages.find { it.id == replyToMessageId }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -468,7 +506,7 @@ private fun MyChatApp() {
                             }
                         }
                         LazyColumn(
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 360.dp),
+                            modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(visibleMessages, key = { it.id }) { message ->
@@ -478,10 +516,10 @@ private fun MyChatApp() {
                                     horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
                                 ) {
                                     Column(
-                                        Modifier.widthIn(max = 260.dp)
+                                        Modifier.widthIn(max = 320.dp)
                                             .background(
-                                                if (mine) Color(0xFF58334A) else Color(0xFF292D3D),
-                                                RoundedCornerShape(bubbleRadius.dp)
+                                                if (mine) Color(0xFF075E54) else Color(0xFF303744),
+                                                RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (mine) 18.dp else 5.dp, bottomEnd = if (mine) 5.dp else 18.dp)
                                             ).padding(horizontal = 14.dp, vertical = 10.dp)
                                     ) {
                                         message.replyTo?.let { replyId ->
@@ -525,10 +563,13 @@ private fun MyChatApp() {
                                         if (message.editedAt != null && message.deletedAt == null) {
                                             Text("تم التعديل", color = Muted, fontSize = 9.sp)
                                         }
-                                        Text(
-                                            if (mine) "أنت" else "الطرف الآخر",
-                                            color = Muted, fontSize = 10.sp
-                                        )
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                            Text(
+                                                if (mine && message.id in readMessageIds) "✓✓" else if (mine) "✓" else "",
+                                                color = if (message.id in readMessageIds) Color(0xFF80D7FF) else Muted,
+                                                fontSize = 9.sp
+                                            )
+                                        }
                                         if (message.deletedAt == null) {
                                             Row {
                                                 TextButton(onClick = {
@@ -580,78 +621,129 @@ private fun MyChatApp() {
                                 }
                             }
                         }
-                        OutlinedButton(
-                            enabled = !busy && editingMessageId == null,
-                            onClick = { attachmentPicker.launch("*/*") },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("إرفاق صورة أو فيديو أو ملف أو صوت") }
-                        OutlinedTextField(
-                            value = draft, onValueChange = { draft = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text(if (editingMessageId == null) "اكتب رسالة" else "تعديل الرسالة") },
-                            maxLines = 4
-                        )
+                        Row(
+                            Modifier.fillMaxWidth().background(Color(0xFF202633)).padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            IconButton(
+                                enabled = !busy && editingMessageId == null && !isRecordingVoice,
+                                onClick = { attachmentPicker.launch("*/*") }
+                            ) { Icon(Icons.Rounded.AttachFile, "إرفاق", tint = Muted) }
+                            OutlinedTextField(
+                                value = draft, onValueChange = { draft = it },
+                                modifier = Modifier.weight(1f),
+                                placeholder = { Text(if (editingMessageId == null) "اكتب رسالة…" else "تعديل الرسالة") },
+                                maxLines = 4,
+                                shape = RoundedCornerShape(24.dp)
+                            )
+                            if (draft.isBlank() && editingMessageId == null) {
+                                IconButton(
+                                    enabled = !busy,
+                                    onClick = {
+                                        if (!isRecordingVoice) {
+                                            voicePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        } else {
+                                            val recorder = voiceRecorder
+                                            val file = voiceFile
+                                            voiceRecorder = null
+                                            isRecordingVoice = false
+                                            runCatching {
+                                                recorder?.stop()
+                                                recorder?.release()
+                                                require(file != null && file.exists() && file.length() > 0) { "التسجيل فارغ" }
+                                                scope.launch {
+                                                    busy = true
+                                                    runCatching {
+                                                        val bytes = withContext(Dispatchers.IO) { file.readBytes() }
+                                                        val senderId = profile?.userId ?: error("الحساب غير جاهز")
+                                                        MyChatBackend.sendAttachment(senderId, "رسالة صوتية.m4a", "audio/mp4", "audio", bytes)
+                                                        localStore.saveAll(MyChatBackend.loadMessages())
+                                                        attachments = MyChatBackend.loadAttachments()
+                                                        messages = localStore.all()
+                                                        file.delete()
+                                                    }.onSuccess { status = "تم إرسال الرسالة الصوتية" }
+                                                        .onFailure { status = it.message ?: "تعذر إرسال الرسالة الصوتية" }
+                                                    busy = false
+                                                }
+                                            }.onFailure {
+                                                runCatching { recorder?.release() }
+                                                file?.delete()
+                                                status = it.message ?: "تعذر إنهاء التسجيل"
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        if (isRecordingVoice) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                                        if (isRecordingVoice) "إيقاف وإرسال التسجيل" else "تسجيل رسالة صوتية",
+                                        tint = if (isRecordingVoice) Color(0xFFFF6B6B) else accentColor
+                                    )
+                                }
+                            } else {
+                                IconButton(
+                                    enabled = draft.isNotBlank() && !busy,
+                                    onClick = {
+                                        val textToSend = draft.trim()
+                                        val editingId = editingMessageId
+                                        if (editingId != null) {
+                                            scope.launch {
+                                                busy = true
+                                                runCatching {
+                                                    MyChatBackend.editMessage(editingId, textToSend)
+                                                    localStore.saveAll(MyChatBackend.loadMessages())
+                                                }.onSuccess {
+                                                    messages = localStore.all()
+                                                    draft = ""
+                                                    editingMessageId = null
+                                                    status = "تم تعديل الرسالة"
+                                                }.onFailure { status = it.message ?: "تعذر تعديل الرسالة" }
+                                                busy = false
+                                            }
+                                        } else {
+                                            val senderId = profile?.userId ?: return@IconButton
+                                            val localMessage = ChatMessage(
+                                                id = UUID.randomUUID().toString(),
+                                                senderId = senderId,
+                                                body = textToSend,
+                                                messageType = "text",
+                                                createdAt = Instant.now().toString(),
+                                                pending = true,
+                                                replyTo = replyToMessageId
+                                            )
+                                            scope.launch {
+                                                busy = true
+                                                localStore.save(localMessage, pending = true)
+                                                messages = localStore.all()
+                                                draft = ""
+                                                replyToMessageId = null
+                                                runCatching {
+                                                    MyChatBackend.sendTextMessage(localMessage)
+                                                    localStore.markSent(localMessage.id)
+                                                    localStore.saveAll(MyChatBackend.loadMessages())
+                                                }.onSuccess {
+                                                    messages = localStore.all()
+                                                    status = "تم إرسال الرسالة"
+                                                }.onFailure {
+                                                    messages = localStore.all()
+                                                    status = "تعذر الإرسال؛ الرسالة محفوظة محليًا"
+                                                }
+                                                busy = false
+                                            }
+                                        }
+                                    }
+                                ) { Icon(Icons.Rounded.Send, "إرسال", tint = accentColor) }
+                            }
+                        }
+                        if (isRecordingVoice) {
+                            Text("● جاري تسجيل رسالة صوتية — اضغط زر الإيقاف لإرسالها", color = Color(0xFFFF7777), fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
+                        }
                         if (editingMessageId != null) {
                             TextButton(onClick = {
                                 editingMessageId = null
                                 draft = ""
                             }) { Text("إلغاء التعديل") }
                         }
-                        Button(
-                            enabled = draft.isNotBlank() && !busy,
-                            onClick = {
-                                val textToSend = draft.trim()
-                                val editingId = editingMessageId
-                                if (editingId != null) {
-                                    scope.launch {
-                                        busy = true
-                                        runCatching {
-                                            MyChatBackend.editMessage(editingId, textToSend)
-                                            localStore.saveAll(MyChatBackend.loadMessages())
-                                        }.onSuccess {
-                                            messages = localStore.all()
-                                            draft = ""
-                                            editingMessageId = null
-                                            status = "تم تعديل الرسالة"
-                                        }.onFailure {
-                                            status = it.message ?: "تعذر تعديل الرسالة"
-                                        }
-                                        busy = false
-                                    }
-                                    return@Button
-                                }
-                                val senderId = profile?.userId ?: return@Button
-                                val localMessage = ChatMessage(
-                                    id = UUID.randomUUID().toString(),
-                                    senderId = senderId,
-                                    body = textToSend,
-                                    messageType = "text",
-                                    createdAt = Instant.now().toString(),
-                                    pending = true,
-                                    replyTo = replyToMessageId
-                                )
-                                scope.launch {
-                                    busy = true
-                                    localStore.save(localMessage, pending = true)
-                                    messages = localStore.all()
-                                    draft = ""
-                                    replyToMessageId = null
-                                    runCatching {
-                                        MyChatBackend.sendTextMessage(localMessage)
-                                        localStore.markSent(localMessage.id)
-                                        localStore.saveAll(MyChatBackend.loadMessages())
-                                    }.onSuccess {
-                                        messages = localStore.all()
-                                        status = "تم إرسال الرسالة"
-                                    }.onFailure {
-                                        messages = localStore.all()
-                                        status = "تعذر الإرسال؛ الرسالة محفوظة محليًا، وستُعاد المحاولة عند التحديث أو فتح التطبيق"
-                                    }
-                                    busy = false
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (editingMessageId == null) "إرسال" else "حفظ التعديل") }
                     }
                 }
                 callRoom?.let { activeRoom ->
@@ -773,6 +865,21 @@ private fun MyChatApp() {
             }
         }
     }
+}
+
+
+private fun beginVoiceRecording(context: android.content.Context): Pair<MediaRecorder, File> {
+    val file = File(context.cacheDir, "voice-${UUID.randomUUID()}.m4a")
+    val recorder = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else MediaRecorder()
+    recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
+    recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+    recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+    recorder.setAudioEncodingBitRate(96000)
+    recorder.setAudioSamplingRate(44100)
+    recorder.setOutputFile(file.absolutePath)
+    recorder.prepare()
+    recorder.start()
+    return recorder to file
 }
 
 
