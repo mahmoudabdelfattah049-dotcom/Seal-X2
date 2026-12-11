@@ -1,6 +1,6 @@
 # Build status
 
-<badge>Verified debug build</badge>
+Status: Verified debug build
 
 - Workflow: [run #79](https://github.com/mahmoudabdelfattah049-dotcom/Seal-X2/actions/runs/48735528575)
 - Source branch: `feature/my-chat-android`
