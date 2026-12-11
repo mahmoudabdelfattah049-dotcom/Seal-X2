@@ -822,25 +822,32 @@ private fun AttachmentMessageView(
     var imageBytes by remember(attachment.id) { mutableStateOf<ByteArray?>(null) }
     var loading by remember(attachment.id) { mutableStateOf(false) }
     var loadError by remember(attachment.id) { mutableStateOf<String?>(null) }
+    var imageDecodeFailed by remember(attachment.id) { mutableStateOf(false) }
     var retryKey by remember(attachment.id) { mutableIntStateOf(0) }
 
     if (attachment.mimeType.startsWith("image/")) {
         LaunchedEffect(attachment.id, retryKey) {
             loading = true
             loadError = null
+            imageDecodeFailed = false
+            imageBytes = null
             runCatching { cachedAttachmentBytes(context, attachment) }
                 .onSuccess { imageBytes = it }
                 .onFailure { loadError = it.message ?: "تعذر تحميل الصورة" }
             loading = false
         }
-        if (imageBytes != null) {
+        if (imageBytes != null && !imageDecodeFailed) {
             AsyncImage(
                 model = imageBytes,
                 contentDescription = fileName,
                 contentScale = ContentScale.Fit,
+                onError = {
+                    imageDecodeFailed = true
+                    loadError = "تعذر عرض الصورة؛ جرّب إعادة تحميلها"
+                },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 100.dp, max = 260.dp)
+                    .heightIn(min = 100.dp, max = 320.dp)
                     .clip(RoundedCornerShape(12.dp))
             )
         } else if (loading) {
