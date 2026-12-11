@@ -107,7 +107,7 @@ private fun MyChatApp() {
     var avatarUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var stage by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("مساحة خاصة لشخصين") }
+    var status by remember { mutableStateOf("") }
     var profile by remember { mutableStateOf<ChatProfile?>(null) }
     var messages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var attachments by remember { mutableStateOf<List<ChatAttachment>>(emptyList()) }
@@ -398,9 +398,11 @@ private fun MyChatApp() {
                 )
             }
             Column(
-                Modifier.fillMaxSize().background(
-                    if (backgroundImagePath.isNullOrBlank()) Color.White else Color.White.copy(alpha = 0.18f)
-                ),
+                Modifier.fillMaxSize()
+                    .imePadding()
+                    .background(
+                        if (backgroundImagePath.isNullOrBlank()) Color.White else Color.White.copy(alpha = 0.86f)
+                    ),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
@@ -639,7 +641,7 @@ private fun MyChatApp() {
                             TextField(
                                 value = draft,
                                 onValueChange = { draft = it },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 50.dp),
                                 placeholder = { Text("رسالة", color = Color(0xFF7A858F), fontSize = 16.sp) },
                                 maxLines = 4,
                                 shape = RoundedCornerShape(26.dp),
@@ -720,20 +722,26 @@ private fun MyChatApp() {
                                             )
                                             scope.launch {
                                                 busy = true
-                                                localStore.save(localMessage, pending = true)
-                                                messages = localStore.all()
+                                                messages = (messages.filterNot { it.id == localMessage.id } + localMessage)
+                                                    .sortedBy { it.createdAt }
                                                 draft = ""
                                                 replyToMessageId = null
+                                                busy = true
                                                 runCatching {
+                                                    withContext(Dispatchers.IO) {
+                                                        localStore.save(localMessage, pending = true)
+                                                    }
                                                     MyChatBackend.sendTextMessage(localMessage)
-                                                    localStore.markSent(localMessage.id)
-                                                    localStore.saveAll(MyChatBackend.loadMessages())
+                                                    withContext(Dispatchers.IO) {
+                                                        localStore.markSent(localMessage.id)
+                                                    }
                                                 }.onSuccess {
-                                                    messages = localStore.all()
+                                                    messages = messages.map {
+                                                        if (it.id == localMessage.id) it.copy(pending = false) else it
+                                                    }
                                                     status = "تم إرسال الرسالة"
                                                 }.onFailure {
-                                                    messages = localStore.all()
-                                                    status = "تعذر الإرسال؛ الرسالة محفوظة محليًا"
+                                                    status = "تعذر الإرسال — الرسالة ظاهرة ومحفوظة للمحاولة مجددًا"
                                                 }
                                                 busy = false
                                             }
@@ -742,7 +750,7 @@ private fun MyChatApp() {
                                 }
                             ) {
                                 Box(
-                                    Modifier.size(48.dp).background(
+                                    Modifier.size(50.dp).background(
                                         if (sendText) Color(0xFF128C7E) else if (isRecordingVoice) Color(0xFFC62828) else Color(0xFF128C7E),
                                         RoundedCornerShape(50)
                                     ),
@@ -1170,9 +1178,11 @@ private object AccountCodeVault {
 
     fun save(context: android.content.Context, code: String) {
         require(code.matches(Regex("[0-9]{12}"))) { "كود الحساب غير صالح" }
-        prefs(context).edit().putString(KEY, code).apply()
+        val saved = prefs(context).edit().putString(KEY, code).commit()
+        check(saved && read(context) == code) { "تعذر حفظ كود الحساب على هذا الجهاز" }
     }
 
     fun read(context: android.content.Context): String? =
-        runCatching { prefs(context).getString(KEY, null) }.getOrNull()
+        runCatching { prefs(context).getString(KEY, null) }
+            .getOrElse { throw IllegalStateException("تعذر قراءة بيانات تسجيل الدخول المحفوظة", it) }
 }
