@@ -1,34 +1,32 @@
-# Build status
+# My Chat Android build status
 
-Status: Verified debug build
+Status: Verified debug APK build and emulator launch.
 
-- Workflow: [run #82](https://github.com/mahmoudabdelfattah049-dotcom/Seal-X2/actions/runs/48738599020)
-- Android source commit tested: `21ec0cf64cff11e4556722175840ba37d161e68b`
-- Current branch: `feature/my-chat-android`
-- APK package: `com.seal.mychat`
-- Version: `0.1.5` (versionCode 6)
-- Artifact: `my-chat-debug-apk` (available until 2026-12-25)
+- Version: `0.1.6` (versionCode 7)
+- Source commit: `100e9f457b740ebc8bae5bea28a610e970a28159`
+- Workflow: [run #85](https://github.com/mahmoudabdelfattah049-dotcom/Seal-X2/actions/runs/48741846777)
+- Artifact: `my-chat-debug-apk` (54,156,021 bytes; expires 2026-12-25)
+- Package: `com.seal.mychat`
+
+## Included
+- Full-screen chat layout with compact top bar, calmer background, distinct incoming/outgoing bubbles, and a fixed bottom composer.
+- Compact attachment, send, call, video-call, refresh, appearance, and account-code controls.
+- Tap-to-record voice notes using Android microphone permission and AAC audio in an M4A container.
+- Voice-note upload as an audio attachment to the existing private Supabase Storage bucket and metadata in `mc_attachments`.
+- In-chat playback of audio attachments and download support.
 
 ## Checks passed
-1. Gradle debug APK build.
+1. Gradle `assembleDebug`.
 2. APK package and signing verification.
-3. Android 35 emulator boot.
-4. APK installation and explicit MainActivity launch.
-5. App process remained alive and MainActivity was resumed after 10 seconds.
-6. No AndroidRuntime fatal exception was detected.
-7. APK artifact uploaded successfully.
+3. Android API 35 emulator boot.
+4. APK install and MainActivity launch.
+5. App process remained alive after 10 seconds, MainActivity remained resumed, and no AndroidRuntime fatal exception was detected.
+6. APK artifact uploaded.
 
-## Changes in 0.1.5
-- Removed the first-run privacy notice, checkbox, and consent-only screen.
-- The app now opens the chat directly when a valid profile session is present.
-- Added encrypted local storage for the 12-digit account code and a screen to display/recover it.
-- Added server-side account recovery: entering the same code on a new device transfers the profile and associated message/attachment ownership to the new Auth session.
-- Applied My Chat database migrations to Seal X1 only; no Seal X2 project changes.
+## Not claimed as tested
+- A real microphone recording and two-account voice-note send/playback test was not performed.
+- The emulator smoke test launches the app but does not sign in to the live two-person chat.
+- Image/video upload and playback still need real-device/two-account verification.
+- LiveKit calls require service credentials; background push notifications and audited end-to-end encryption are not implemented.
 
-## Not yet verified end-to-end
-- A real new-device recovery using a valid invite code has not been performed, to avoid transferring the live account during testing.
-- Two-account messaging, real image/file upload and download, and multi-device simultaneous sessions have not been tested.
-- LiveKit calls still require server credentials.
-- Push notifications while the app is backgrounded and audited end-to-end encryption are not implemented.
-
-Account recovery is a transfer to the new device session; the previous device session will no longer own the profile. Keep the 12-digit code private. Anonymous sign-ins are enabled in the Seal X1 project.
+All changes are on `feature/my-chat-android` and use the My Chat / Seal X1 backend. The Seal X2 science-platform project and its data were not changed.
