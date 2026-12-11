@@ -28,6 +28,9 @@ data class CallTokenResponse(
 )
 
 @Serializable
+data class InviteRecovery(@SerialName("p_code") val code: String)
+
+@Serializable
 data class InviteClaim(
     @SerialName("p_code") val code: String,
     @SerialName("p_username") val username: String,
@@ -161,6 +164,9 @@ object MyChatBackend {
     suspend fun claimInvite(code: String, username: String, avatarPath: String?) {
         client.postgrest.rpc("mc_claim_invite", InviteClaim(code, username, avatarPath))
     }
+
+    suspend fun recoverInvite(code: String): Boolean =
+        client.postgrest.rpc("mc_recover_invite", InviteRecovery(code)).decodeAs<Boolean>()
 
     suspend fun getProfile(userId: String): ChatProfile =
         client.from("mc_profiles").select {
