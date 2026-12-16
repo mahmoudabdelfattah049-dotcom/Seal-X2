@@ -26,3 +26,5 @@ table{width:100%;border-collapse:collapse;min-width:620px;font-size:12px}th,td{p
 @media(max-width:650px){.subject-roster-tab{flex:1;min-width:120px}.subject-admin-actions{flex-wrap:wrap}}
 
 .report-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.report-actions select{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;color:var(--ink);font:inherit;font-size:11px;min-width:130px}@media(max-width:700px){.report-actions{width:100%}.report-actions>*{flex:1}}
+
+.registration-status{display:inline-flex;padding:4px 9px;border-radius:20px;font-size:10px;font-weight:800}.registration-status.pending{background:#fff4df;color:#9b6b1c}.registration-status.approved{background:#e5f5ed;color:#23784f}.registration-status.rejected{background:#fff0ef;color:#b54e4e}
